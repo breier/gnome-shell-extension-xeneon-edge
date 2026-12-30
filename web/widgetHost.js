@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-const DEFAULT_ROWS = {landscape: 4, portrait: 16};
+const DEFAULT_ROWS = {landscape: 8, portrait: 16};
 
 function applyPlacement(el, rect) {
     el.style.gridColumn = `${rect.x + 1} / span ${rect.w}`;

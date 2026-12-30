@@ -7,7 +7,7 @@
   "style": "style.css",
   "minSize": {"w": 1, "h": 1},
   "defaultLayout": {
-    "landscape": {"x": 16, "y": 0, "w": 2, "h": 4},
-    "portrait": {"x": 0, "y": 9, "w": 4, "h": 1}
+    "landscape": {"x": 14, "y": 0, "w": 8, "h": 3},
+    "portrait": {"x": 0, "y": 8, "w": 4, "h": 1}
   }
 }

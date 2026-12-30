@@ -8,8 +8,8 @@
   "style": "style.css",
   "minSize": {"w": 3, "h": 2},
   "defaultLayout": {
-    "landscape": {"x": 0, "y": 4, "w": 12, "h": 4},
-    "portrait": {"x": 0, "y": 12, "w": 4, "h": 4}
+    "landscape": {"x": 18, "y": 0, "w": 6, "h": 8},
+    "portrait": {"x": 0, "y": 11, "w": 4, "h": 5}
   },
   "settings": [
     {
