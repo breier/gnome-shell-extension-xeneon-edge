@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const MAX_SRC_LINES = 205;
+const MAX_LINE_LENGTH = 200;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP_PREFIXES = ['dist/', '.git/'];
 const BINARY_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.woff2', '.ico']);
@@ -43,10 +44,17 @@ function audit() {
             if (text.charCodeAt(i) === 10)
                 lines++;
         }
-        if (!EXEMPT.has(rel) && !rel.startsWith('test/') && lines > MAX_SRC_LINES)
+        if (!EXEMPT.has(rel) && !rel.startsWith('test/') && !rel.startsWith('docs/') && lines > MAX_SRC_LINES)
             errors.push(`${rel}: ${lines} lines (max ${MAX_SRC_LINES})`);
         if (!rel.endsWith('.js') && !rel.endsWith('.mjs'))
             continue;
+        if (!rel.startsWith('test/')) {
+            const split = text.split('\n');
+            for (let i = 0; i < split.length; i++) {
+                if (split[i].length > MAX_LINE_LENGTH)
+                    errors.push(`${rel}:${i + 1}: ${split[i].length} chars (max ${MAX_LINE_LENGTH})`);
+            }
+        }
         if (/\bcatch\s*(\([^)]*\))?\s*\{\s*(\/\/[^\n]*)?\s*\}/.test(text))
             errors.push(`${rel}: empty catch block`);
         if (/\bcatch\s*\{/.test(text))

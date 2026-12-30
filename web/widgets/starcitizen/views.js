@@ -42,7 +42,10 @@ function collectRefs(bodyEl, btns) {
         btns,
         btnEls: new Map(Array.from(bodyEl.querySelectorAll('button[data-sc-act]'), b => [b.dataset.scAct, b])),
         stats: Object.fromEntries(Array.from(bodyEl.querySelectorAll('[data-kv]'), n => [n.dataset.kv, n])),
-        gauges: Object.fromEntries(Array.from(bodyEl.querySelectorAll('[data-g]'), n => [n.dataset.g, {row: n, bar: n.querySelector('.sc-bar'), fill: n.querySelector('.sc-bar > i'), val: n.querySelector('.val')}])),
+        gauges: Object.fromEntries(Array.from(bodyEl.querySelectorAll('[data-g]'), n => [
+            n.dataset.g,
+            {row: n, bar: n.querySelector('.sc-bar'), fill: n.querySelector('.sc-bar > i'), val: n.querySelector('.val')},
+        ])),
     };
 }
 

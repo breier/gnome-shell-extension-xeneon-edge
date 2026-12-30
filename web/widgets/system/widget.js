@@ -93,15 +93,26 @@ export function mount(el, ctx) {
       <div class="stat" data-k="disk"><span class="lbl">DISK</span><div class="bar"><i></i></div><span class="val"><b class="num"></b><small class="sub"></small></span></div>
     </div>
     <div class="stat-group" data-grp="net">
-      <div class="stat" data-k="net"><span class="lbl">NET</span><div class="spark"><canvas></canvas><span class="net-ceil"></span></div><span class="val net-val"><span class="net-down">↓ 0.00 Mbps</span><span class="net-up">↑ 0.00 Mbps</span></span></div>
+      <div class="stat" data-k="net">
+        <span class="lbl">NET</span>
+        <div class="spark"><canvas></canvas><span class="net-ceil"></span></div>
+        <span class="val net-val"><span class="net-down">↓ 0.00 Mbps</span><span class="net-up">↑ 0.00 Mbps</span></span>
+      </div>
     </div>`;
 
     const bindRow = key => {
         const row = el.querySelector(`[data-k="${key}"]`);
-        return {row, canvas: row.querySelector('canvas'), bar: row.querySelector('.bar > i'), num: row.querySelector('.num'), sub: row.querySelector('.sub'), down: row.querySelector('.net-down'), up: row.querySelector('.net-up'), ceil: row.querySelector('.net-ceil')};
+        return {
+            row, canvas: row.querySelector('canvas'), bar: row.querySelector('.bar > i'),
+            num: row.querySelector('.num'), sub: row.querySelector('.sub'),
+            down: row.querySelector('.net-down'), up: row.querySelector('.net-up'), ceil: row.querySelector('.net-ceil'),
+        };
     };
     const gpuGroup = el.querySelector('[data-grp="gpu"]');
-    const rows = {cpu: bindRow('cpu'), cpuTemp: bindRow('cpu-temp'), gpu: bindRow('gpu'), gpuTemp: bindRow('gpu-temp'), mem: bindRow('mem'), swap: bindRow('swap'), disk: bindRow('disk'), net: bindRow('net')};
+    const rows = {
+        cpu: bindRow('cpu'), cpuTemp: bindRow('cpu-temp'), gpu: bindRow('gpu'), gpuTemp: bindRow('gpu-temp'),
+        mem: bindRow('mem'), swap: bindRow('swap'), disk: bindRow('disk'), net: bindRow('net'),
+    };
     const hist = {cpu: [], cpuTemp: [], gpu: [], gpuTemp: [], netDown: [], netUp: []};
     const updateCeilLabel = () => { rows.net.ceil.textContent = `${Math.round(netCeiling)}M`; };
     const redrawGraphs = () => {

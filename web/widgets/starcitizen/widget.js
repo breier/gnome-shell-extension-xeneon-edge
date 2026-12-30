@@ -27,6 +27,8 @@ export function deriveContext(frame) {
     return 'STANDBY';
 }
 
+const STATUS_LABELS = {demo: 'DEMO ↻', connected: 'LIVE', auth_error: 'AUTH', no_passphrase: 'KEY', connecting: 'SYNC'};
+
 export async function mount(el, ctx) {
     const rev = new URL(import.meta.url).search;
     const [{DEMO_FRAMES}, {buildActorSkeleton, buildVehicleSkeleton, updateActorView, updateVehicleView}] = await Promise.all([
@@ -76,7 +78,7 @@ export async function mount(el, ctx) {
         csEl.textContent = `CS ${cs}`;
         armEl.hidden = !frame?.actor?.state?.armistice;
         statusEl.className = `sc-pill sc-status ${pillCls}`;
-        statusEl.textContent = status === 'demo' ? 'DEMO ↻' : status === 'connected' ? 'LIVE' : status === 'auth_error' ? 'AUTH' : status === 'no_passphrase' ? 'KEY' : status === 'connecting' ? 'SYNC' : 'OFF';
+        statusEl.textContent = STATUS_LABELS[status] ?? 'OFF';
 
         if (!frame || (!demo && status !== 'connected')) {
             el.classList.add('is-standby');
