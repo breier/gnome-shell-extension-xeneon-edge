@@ -35,6 +35,7 @@ test('fps: frame metrics from intervals', () => {
 test('fps: classifies windows and ignores desktop browsers and apps', () => {
     const never = () => false;
     assertEquals(classifyGameWindow(fakeWin({cls: 'steam_app_1234'}), never), 'explicit', 'steam');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'dolphin-emu'}), never), 'explicit', 'dolphin-emu');
     assertEquals(classifyGameWindow(fakeWin({cls: 'game.exe'}), never), 'explicit', 'wine exe');
     assertEquals(classifyGameWindow(fakeWin({cls: 'mpv', fullscreen: true}), never), 'fullscreen', 'fullscreen');
     assertEquals(classifyGameWindow(fakeWin({cls: 'factorio'}), never), 'candidate', 'unknown native binary');
@@ -42,6 +43,15 @@ test('fps: classifies windows and ignores desktop browsers and apps', () => {
     assertEquals(classifyGameWindow(fakeWin({cls: 'org.mozilla.firefox'}), never), 'ignore', 'mozilla desktop id ignored');
     assertEquals(classifyGameWindow(fakeWin({cls: 'gedit'}), never), 'ignore', 'editor ignored');
     assertEquals(classifyGameWindow(fakeWin({cls: 'code'}), never), 'ignore', 'vscode ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'code_oss'}), never), 'ignore', 'underscore code_oss ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'vscode'}), never), 'ignore', 'vscode token ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'antigravity_app'}), never), 'ignore', 'underscore antigravity ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'google-antigravity'}), never), 'ignore', 'hyphen antigravity ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'Electron'}), never), 'ignore', 'electron ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'steam'}), never), 'ignore', 'steam client ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'steamwebhelper'}), never), 'ignore', 'steamwebhelper ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'obs'}), never), 'ignore', 'obs ignored');
+    assertEquals(classifyGameWindow(fakeWin({cls: 'blender'}), never), 'ignore', 'blender ignored');
     assertEquals(classifyGameWindow(fakeWin({cls: 'steam_app_1', minimized: true}), never), 'ignore', 'minimized');
     assertEquals(classifyGameWindow(fakeWin({cls: 'xeneon-edge'}), w => w.get_wm_class() === 'xeneon-edge'), 'ignore', 'dashboard');
 });
@@ -73,6 +83,77 @@ test('fps: tracker counts damage on an explicit game and detaches when idle', ()
     for (let i = 0; i < 5; i++)
         actor.emit('damaged');
     tracker.destroy();
+});
+
+function makeSimTracker(cls, {fullscreen = false, title = cls} = {}) {
+    let clockUs = 1_000_000;
+    const win = fakeWin({cls, fullscreen, title});
+    const actor = new FakeActor();
+    win.get_compositor_private = () => actor;
+    actor.meta_window = win;
+    const tracker = new FpsTracker({
+        isDashboardWindow: () => false,
+        getFocusedWindow: () => win,
+        getWindowActors: () => [actor],
+        nowUs: () => clockUs,
+    });
+    const stepWindow = (frames, activeMs, totalMs = 1000) => {
+        const startUs = clockUs;
+        if (frames > 0) {
+            const gapUs = Math.round((activeMs * 1000) / frames);
+            for (let i = 0; i < frames; i++) {
+                clockUs = startUs + Math.round(i * gapUs);
+                actor.emit('damaged');
+            }
+        }
+        clockUs = startUs + totalMs * 1000;
+        return tracker.sample();
+    };
+    return {tracker, stepWindow};
+}
+
+test('fps: rejects bursty scrolling, dead-zone leaks, and short animations on candidate windows', () => {
+    const burst = makeSimTracker('custom-app');
+    assertEquals(burst.tracker.sample().active, false, 'initial candidate attach inactive');
+    for (let i = 0; i < 10; i++)
+        assertEquals(burst.stepWindow(45, 350, 1000).active, false, `scroll burst tick ${i} stays inactive`);
+    burst.tracker.destroy();
+
+    const leak = makeSimTracker('custom-app');
+    assertEquals(leak.tracker.sample().active, false, 'initial leak attach inactive');
+    for (let i = 0; i < 2; i++)
+        assertEquals(leak.stepWindow(40, 1000).active, false, '40 fps for 2s not yet promoted');
+    assertEquals(leak.stepWindow(15, 1000).active, false, '15 fps resets streak');
+    for (let i = 0; i < 4; i++)
+        assertEquals(leak.stepWindow(40, 1000).active, false, `post-reset tick ${i} still below 5 consecutive`);
+    leak.tracker.destroy();
+
+    const brief = makeSimTracker('custom-app');
+    assertEquals(brief.tracker.sample().active, false, 'initial brief attach inactive');
+    for (let i = 0; i < 3; i++)
+        assertEquals(brief.stepWindow(60, 1000).active, false, `3s animation tick ${i} inactive`);
+    assertEquals(brief.stepWindow(0, 0).active, false, 'idle after 3s stays inactive');
+    brief.tracker.destroy();
+});
+
+test('fps: verifies fullscreen windows and promotes sustained continuous candidate games', () => {
+    const fs = makeSimTracker('mpv', {fullscreen: true, title: 'Video'});
+    assertEquals(fs.tracker.sample().active, false, 'unknown fullscreen inactive on sample 0');
+    assertEquals(fs.stepWindow(0, 0).active, false, 'static fullscreen stays inactive');
+    assertEquals(fs.stepWindow(24, 1000).active, false, 'fullscreen tick 1 not yet promoted');
+    const fsActive = fs.stepWindow(24, 1000);
+    assert(fsActive.active && fsActive.fps === 24, 'fullscreen activates on 2nd tick >= 15 fps');
+    fs.tracker.destroy();
+
+    const game = makeSimTracker('factorio', {title: 'Factorio'});
+    assertEquals(game.tracker.sample().active, false, 'factorio attach inactive');
+    for (let i = 0; i < 4; i++)
+        assertEquals(game.stepWindow(60, 1000).active, false, `factorio tick ${i + 1} warming up`);
+    const promoted = game.stepWindow(60, 1000);
+    assert(promoted.active && promoted.fps === 60 && promoted.title === 'Factorio', 'factorio promotes on tick 5');
+    assertEquals(game.stepWindow(0, 0).active, true, 'first idle tick keeps active');
+    assertEquals(game.stepWindow(0, 0).active, false, 'second idle tick demotes');
+    game.tracker.destroy();
 });
 
 test('systemStats: parses cpu deltas', () => {
