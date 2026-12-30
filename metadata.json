@@ -1,0 +1,13 @@
+{
+  "uuid": "xeneon-edge@breier.github.com",
+  "name": "Xeneon Edge Widgets",
+  "description": "Widget dashboard for auxiliary touch displays (such as 2560x720 bar monitors) in an isolated Firefox kiosk profile: focus-preserving multi-touch, system stats, media, volume, game FPS graph, optional Open-Meteo weather, custom widgets, and extra web tabs.",
+  "shell-version": [
+    "49",
+    "50",
+    "51"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.xeneon-edge",
+  "gettext-domain": "xeneon-edge@breier.github.com",
+  "url": "https://github.com/breier/gnome-shell-extension-xeneon-edge"
+}

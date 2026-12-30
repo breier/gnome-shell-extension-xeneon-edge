@@ -1,0 +1,52 @@
+# Xeneon Edge Widgets
+
+GNOME Shell extension that turns an auxiliary touch display (built for the 2560×720 Corsair Xeneon Edge) into a widget dashboard. Pure GJS with no Node.js, Wine, or background service required.
+
+- **Touch without stealing focus** (up to 2 fingers): your game or editor keeps keyboard focus while you use the built-in dashboard.
+- **Widgets:** clock (with optional Open-Meteo weather), system stats (CPU load & temp, GPU load & temp, RAM, swap, disk, and a dual-line 0–100 Mbps configurable download/upload network graph), media controls (any MPRIS player), volume, live **FPS graph** for the active game, and an optional **Star Citizen MFD** widget (disabled by default; supports Demo Mode).
+- **Tabs:** add extra web pages as top-level browser tabs next to the dashboard.
+- Runs in an isolated chromeless Firefox profile on the touch display and hides its window icon from the dock; the top-bar icon toggles it.
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="Xeneon Edge Widgets dashboard" width="320">
+</p>
+
+## Requirements
+GNOME Shell 49–51 on Wayland, Firefox.
+
+## Install
+```bash
+./pack.sh --install
+```
+Log out and back in once, then:
+```bash
+gnome-extensions enable xeneon-edge@breier.github.com
+```
+Click the display icon in the top bar and switch **Dashboard Window** on, or enable **Open Dashboard Automatically** in **Preferences…**.
+
+## Settings
+- **Target monitor:** matched by name or EDID (default `XENEON EDGE`, shown by GNOME as `Cyrix Corporation 15"`), falling back to physical pixel resolution (rotation and fractional display scale are handled). The primary monitor is never selected by resolution fallback.
+- **Touchscreen binding:** maps the configured USB touch controller ID (default `27c0:0859`) to the target monitor while enabled and restores the previous GNOME setting on disable.
+- **Widgets:** *Preferences → Widgets* lets you enable/disable widgets on the fly, customize per-widget settings, and edit separate 2D grid layouts for **Landscape** (`24×4`) and **Portrait** (`4×16`) orientations with a live layout preview.
+- **Custom widgets:** drop self-contained widget folders into `~/.local/share/xeneon-edge@breier.github.com/widgets/<id>/` containing:
+  - `manifest.json` (`id` matching folder name, `name`, `version`, optional `defaultLayout`, `minSize`, `settings` schema, and localhost-only `permissions.connect` origins)
+  - `widget.js` (`export function mount(el, ctx)` returning an optional cleanup function)
+  - `style.css` (optional, scoped under `[data-widget="<id>"]`)
+  New and updated folders are validated and loaded on the fly; invalid widgets are listed with error messages in *Preferences → Widgets*.
+- **Tabs:** *Preferences → Tabs → Add*, enter a label and `http(s)` URL, and click **Save** to load or reload that tab. While an extra web tab is active, touching the page interacts with Firefox normally (so you can scroll and sign in); tapping **Dashboard** in the top tab bar returns to focus-preserving widget mode.
+- **Weather:** off by default; enable and set a location under *Preferences → Widgets → Clock & Weather* to use Open-Meteo.
+- **Sensors:** pick specific CPU temperature, GPU load, and GPU temperature sensors (for example `edge`, `junction`, or `mem`, or discrete vs integrated GPU) under *Preferences → Widgets → System & Network*. Selections use reboot-stable device IDs and automatically fall back to **Auto** if hardware changes.
+- **Star Citizen MFD:** off by default; enable under *Preferences → Widgets → Star Citizen MFD*. Turn on `server.game.telemetry.enabled = 1` (and optionally `server.game.telemetry.trigger.actions.enabled = 1`) in `LIVE/USER.cfg`, then copy the passphrase from *Options → Comms, FOIP, VR & Head Tracking → Game Telemetry Passphrase* (or pin `server.game.telemetry.passphrase` in `USER.cfg`).
+
+## Privacy & Security
+- The embedded HTTP/WebSocket server binds strictly to `127.0.0.1` with `Host`/`Origin` checks, strict CSP (`frame-ancestors 'none'`), and symlink-safe static serving.
+- No telemetry is collected and no external requests are made unless you explicitly enable Open-Meteo weather (fetched only while a dashboard client is connected) or play media with remote album artwork (fetched with SSRF protections).
+- Secret widget fields such as the Star Citizen telemetry passphrase remain in the local GJS process and are never sent to the browser.
+
+## Development
+See [AGENTS.md](AGENTS.md) for architecture, design decisions, code-quality rules, and how to run tests.
+
+Unofficial community extension; not affiliated with or endorsed by Corsair or Cloud Imperium Games.
+
+## License
+GPL-2.0-or-later

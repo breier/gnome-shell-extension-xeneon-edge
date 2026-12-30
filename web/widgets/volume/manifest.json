@@ -1,0 +1,13 @@
+{
+  "id": "volume",
+  "name": "Volume",
+  "version": "1.0.0",
+  "description": "Master output volume slider and mute toggle; adapts automatically between vertical and horizontal orientations.",
+  "entry": "widget.js",
+  "style": "style.css",
+  "minSize": {"w": 1, "h": 1},
+  "defaultLayout": {
+    "landscape": {"x": 16, "y": 0, "w": 2, "h": 4},
+    "portrait": {"x": 0, "y": 9, "w": 4, "h": 1}
+  }
+}

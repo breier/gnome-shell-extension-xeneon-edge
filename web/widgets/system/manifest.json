@@ -1,0 +1,45 @@
+{
+  "id": "system",
+  "name": "System & Network",
+  "version": "1.0.0",
+  "description": "CPU/GPU utilization and temperatures, RAM, swap, disk, and dual-line network throughput.",
+  "entry": "widget.js",
+  "style": "style.css",
+  "minSize": {"w": 2, "h": 2},
+  "defaultLayout": {
+    "landscape": {"x": 10, "y": 0, "w": 6, "h": 4},
+    "portrait": {"x": 0, "y": 5, "w": 4, "h": 4}
+  },
+  "settings": [
+    {
+      "key": "cpuTempSensor",
+      "label": "CPU Temperature Sensor",
+      "type": "sensor",
+      "kind": "temp",
+      "default": "auto"
+    },
+    {
+      "key": "gpuLoadSensor",
+      "label": "GPU Load Sensor",
+      "type": "sensor",
+      "kind": "gpu",
+      "default": "auto"
+    },
+    {
+      "key": "gpuTempSensor",
+      "label": "GPU Temperature Sensor",
+      "type": "sensor",
+      "kind": "temp",
+      "default": "auto"
+    },
+    {
+      "key": "netCeilingMbps",
+      "label": "Network Graph Scale (Mbps)",
+      "type": "number",
+      "min": 10,
+      "max": 10000,
+      "step": 50,
+      "default": 100
+    }
+  ]
+}

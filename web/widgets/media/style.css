@@ -1,0 +1,61 @@
+[data-widget="media"] {
+  container-type: size;
+  container-name: widget;
+}
+[data-widget="media"] .media-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  gap: 1.1rem;
+  align-items: center;
+}
+[data-widget="media"] .art {
+  width: 10rem;
+  height: 10rem;
+  border-radius: .7rem;
+  background: var(--panel-2) center/cover no-repeat;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 2.5rem;
+  color: var(--dim);
+}
+[data-widget="media"] .info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+[data-widget="media"] .title { font-size: 1.25rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-widget="media"] .artist { color: var(--dim); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-widget="media"] .player { font-size: .6rem; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+[data-widget="media"] .prog { height: .3rem; border-radius: .2rem; background: var(--panel-2); margin: .5rem 0 .2rem; overflow: hidden; }
+[data-widget="media"] .prog > i { display: block; height: 100%; background: var(--accent); width: 0; }
+[data-widget="media"] .times { display: flex; justify-content: space-between; font-size: .6rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+[data-widget="media"] .ctl { display: flex; gap: .6rem; margin-top: .4rem; }
+[data-widget="media"] .ctl button {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  height: 2.9rem;
+  border-radius: .8rem;
+  background: var(--panel-2);
+  font-size: 1.35rem;
+}
+[data-widget="media"] .ctl button.main { background: var(--accent); color: #111; }
+
+@container widget (max-width: 22rem) {
+  [data-widget="media"] .art { width: 7.5rem; height: 7.5rem; }
+}
+@container widget (max-width: 15rem) {
+  [data-widget="media"] .media-wrap { flex-direction: column; justify-content: center; gap: .6rem; }
+  [data-widget="media"] .art { width: 5.5rem; height: 5.5rem; font-size: 1.8rem; }
+  [data-widget="media"] .info { width: 100%; flex: none; }
+}
+@container widget (max-height: 9rem) {
+  [data-widget="media"] .art { width: 6rem; height: 6rem; }
+  [data-widget="media"] .ctl button { height: 2.3rem; }
+}

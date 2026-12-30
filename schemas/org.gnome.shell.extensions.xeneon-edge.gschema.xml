@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.xeneon-edge" path="/org/gnome/shell/extensions/xeneon-edge/">
+    <key name="port" type="i">
+      <range min="1024" max="65535"/>
+      <default>7777</default>
+      <summary>Local HTTP/WebSocket port</summary>
+      <description>Loopback port (127.0.0.1) used to serve the widget dashboard to the kiosk browser.</description>
+    </key>
+    <key name="auto-open" type="b">
+      <default>false</default>
+      <summary>Open dashboard automatically</summary>
+      <description>Automatically launch the Firefox kiosk window when the target touch monitor is connected.</description>
+    </key>
+    <key name="map-touchscreen" type="b">
+      <default>true</default>
+      <summary>Map touchscreen to target monitor</summary>
+      <description>Bind the configured USB touchscreen vendor:product to the target monitor output in GNOME settings while enabled.</description>
+    </key>
+    <key name="touchscreen-usb-id" type="s">
+      <default>'27c0:0859'</default>
+      <summary>Touchscreen USB vendor:product ID</summary>
+      <description>Hex vendor:product ID used under /org/gnome/desktop/peripherals/touchscreens/ (default 27c0:0859).</description>
+    </key>
+    <key name="monitor-match" type="s">
+      <default>'XENEON EDGE'</default>
+      <summary>Target monitor match string</summary>
+      <description>Case-insensitive substring matched against monitor vendor, product, display name, or connector. Falls back to resolution match if not found.</description>
+    </key>
+    <key name="monitor-width" type="i">
+      <range min="320" max="15360"/>
+      <default>2560</default>
+      <summary>Fallback monitor pixel width</summary>
+    </key>
+    <key name="monitor-height" type="i">
+      <range min="240" max="8640"/>
+      <default>720</default>
+      <summary>Fallback monitor pixel height</summary>
+    </key>
+    <key name="firefox-binary" type="s">
+      <default>'firefox'</default>
+      <summary>Firefox executable</summary>
+      <description>Executable name or path used to launch the isolated kiosk window.</description>
+    </key>
+    <key name="tabs-json" type="s">
+      <default>'[]'</default>
+      <summary>Extra dashboard tabs (JSON array)</summary>
+      <description>JSON list of {id, label, url} objects shown as tabs next to the built-in dashboard. URLs must be http(s).</description>
+    </key>
+    <key name="widgets-json" type="s">
+      <default>'{}'</default>
+      <summary>Dashboard widgets configuration (JSON object)</summary>
+      <description>JSON object storing enabled state, landscape and portrait grid coordinates, and widget-specific settings keyed by widget id.</description>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,13 @@
+{
+  "id": "media",
+  "name": "Media Controls",
+  "version": "1.0.0",
+  "description": "MPRIS media playback controls, album artwork, and progress bar.",
+  "entry": "widget.js",
+  "style": "style.css",
+  "minSize": {"w": 2, "h": 2},
+  "defaultLayout": {
+    "landscape": {"x": 18, "y": 0, "w": 6, "h": 4},
+    "portrait": {"x": 0, "y": 10, "w": 4, "h": 2}
+  }
+}

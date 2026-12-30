@@ -1,0 +1,23 @@
+[data-widget="fps"] {
+  container-type: size;
+  container-name: widget;
+  gap: .35rem;
+}
+[data-widget="fps"] .fps-head { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
+[data-widget="fps"] .fps-head h2 { margin-bottom: 0; }
+[data-widget="fps"] .fps-game { font-size: .7rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-widget="fps"].active .fps-game { color: var(--good); }
+[data-widget="fps"] .fps-readout { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+[data-widget="fps"] .fps-num { font-size: 2.6rem; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1; }
+[data-widget="fps"] .fps-unit { color: var(--dim); font-size: .7rem; margin-left: .3rem; }
+[data-widget="fps"] .fps-meta { display: flex; flex-direction: column; align-items: flex-end; font-size: .7rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+[data-widget="fps"] .fps-chart { position: relative; flex: 1; min-height: 0; }
+[data-widget="fps"] .fps-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+[data-widget="fps"] .fps-ceil { position: absolute; top: 0; right: .2rem; font-size: .55rem; color: var(--dim); }
+
+@container widget (max-height: 8rem) {
+  [data-widget="fps"] .fps-num { font-size: 1.9rem; }
+}
+@container widget (max-width: 12rem) {
+  [data-widget="fps"] .fps-num { font-size: 2rem; }
+}

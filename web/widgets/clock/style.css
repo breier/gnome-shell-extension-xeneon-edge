@@ -1,0 +1,105 @@
+[data-widget="clock"] {
+  container-type: size;
+  container-name: widget;
+  padding: 0;
+}
+[data-widget="clock"] .clock-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+}
+[data-widget="clock"] .clock-main { min-width: 0; }
+[data-widget="clock"] .time {
+  font-size: 3.6rem;
+  font-weight: 300;
+  letter-spacing: -.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+[data-widget="clock"] .sec { font-size: 1.3rem; color: var(--accent); margin-left: .25rem; }
+[data-widget="clock"] .date { margin-top: .6rem; font-size: 1.05rem; color: var(--dim); }
+[data-widget="clock"] .weather { margin-top: 1rem; display: flex; align-items: center; gap: .65rem; }
+[data-widget="clock"] .weather[hidden] { display: none; }
+[data-widget="clock"] .weather .wi { font-size: 2rem; flex: none; }
+[data-widget="clock"] .weather .wbody { min-width: 0; }
+[data-widget="clock"] .weather .wmain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: .75rem;
+  row-gap: .15rem;
+  font-size: 1.2rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+[data-widget="clock"] .weather .ww { color: var(--accent-2); }
+[data-widget="clock"] .weather small { color: var(--dim); font-size: .7rem; display: block; margin-top: .15rem; }
+[data-widget="clock"] #bridge-dot {
+  position: absolute;
+  top: .8rem;
+  right: .9rem;
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--bad);
+}
+[data-widget="clock"] #bridge-dot.ok { background: var(--good); }
+[data-widget="clock"] #bridge-dot.warn { background: var(--accent); }
+
+@container widget (max-width: 14.2rem) {
+  [data-widget="clock"] .time { font-size: 2.6rem; }
+  [data-widget="clock"] .sec { font-size: 1rem; }
+  [data-widget="clock"] .date { font-size: .85rem; }
+}
+@container widget (max-height: 11rem) {
+  [data-widget="clock"] .time { font-size: 2.4rem; }
+  [data-widget="clock"] .weather { margin-top: .45rem; }
+}
+@container widget (max-height: 8rem) {
+  [data-widget="clock"] .clock-wrap {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: .8rem;
+    padding: .5rem 1.35rem .5rem 1.1rem;
+  }
+  [data-widget="clock"] .clock-main { flex: none; }
+  [data-widget="clock"] .time { font-size: 2.15rem; }
+  [data-widget="clock"] .sec { font-size: .95rem; }
+  [data-widget="clock"] .date { margin-top: .25rem; font-size: .85rem; }
+  [data-widget="clock"] .weather {
+    margin-top: 0;
+    min-width: 0;
+    gap: .5rem;
+    max-width: 60%;
+  }
+  [data-widget="clock"] .weather .wi { font-size: 1.55rem; }
+  [data-widget="clock"] .weather .wmain {
+    font-size: 1rem;
+    column-gap: .5rem;
+    white-space: nowrap;
+  }
+  [data-widget="clock"] .weather small {
+    font-size: .68rem;
+    margin-top: .1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  [data-widget="clock"] #bridge-dot { top: .45rem; right: .55rem; }
+}
+@container widget (max-height: 8rem) and (max-width: 18rem) {
+  [data-widget="clock"] .clock-wrap { gap: .5rem; padding: .45rem 1.2rem .45rem .85rem; }
+  [data-widget="clock"] .time { font-size: 1.65rem; }
+  [data-widget="clock"] .sec { font-size: .8rem; }
+  [data-widget="clock"] .date { font-size: .75rem; }
+  [data-widget="clock"] .weather .wi { font-size: 1.25rem; }
+  [data-widget="clock"] .weather .wmain { font-size: .85rem; }
+}

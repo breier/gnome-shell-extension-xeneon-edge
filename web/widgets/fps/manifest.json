@@ -1,0 +1,13 @@
+{
+  "id": "fps",
+  "name": "Game FPS",
+  "version": "1.0.0",
+  "description": "Real-time frame rate, frame time, 1% low, and history graph for the active game window.",
+  "entry": "widget.js",
+  "style": "style.css",
+  "minSize": {"w": 2, "h": 2},
+  "defaultLayout": {
+    "landscape": {"x": 4, "y": 0, "w": 6, "h": 4},
+    "portrait": {"x": 0, "y": 2, "w": 4, "h": 3}
+  }
+}

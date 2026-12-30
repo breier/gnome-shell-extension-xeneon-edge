@@ -1,0 +1,72 @@
+{
+  "id": "clock",
+  "name": "Clock & Weather",
+  "version": "1.0.0",
+  "description": "Digital clock, date, touch bridge status dot, and optional Open-Meteo weather.",
+  "entry": "widget.js",
+  "style": "style.css",
+  "minSize": {"w": 2, "h": 1},
+  "defaultLayout": {
+    "landscape": {"x": 0, "y": 0, "w": 4, "h": 4},
+    "portrait": {"x": 0, "y": 0, "w": 4, "h": 2}
+  },
+  "settings": [
+    {
+      "key": "showSeconds",
+      "label": "Show Seconds",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "timeFormat",
+      "label": "Time Format",
+      "type": "select",
+      "default": "system",
+      "options": [
+        {"value": "system", "label": "System Default"},
+        {"value": "24h", "label": "24-hour"},
+        {"value": "12h", "label": "12-hour"}
+      ]
+    },
+    {
+      "key": "weatherEnabled",
+      "label": "Enable Weather",
+      "description": "Fetch current weather from Open-Meteo (disabled by default)",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "weatherLabel",
+      "label": "Weather Location Label",
+      "type": "string",
+      "maxLength": 64,
+      "default": "Berlin"
+    },
+    {
+      "key": "weatherLatitude",
+      "label": "Weather Latitude",
+      "type": "number",
+      "min": -90,
+      "max": 90,
+      "step": 0.01,
+      "digits": 4,
+      "default": 52.52
+    },
+    {
+      "key": "weatherLongitude",
+      "label": "Weather Longitude",
+      "type": "number",
+      "min": -180,
+      "max": 180,
+      "step": 0.01,
+      "digits": 4,
+      "default": 13.405
+    },
+    {
+      "key": "weatherFahrenheit",
+      "label": "Use Fahrenheit (°F)",
+      "type": "boolean",
+      "default": false
+    }
+  ]
+}
