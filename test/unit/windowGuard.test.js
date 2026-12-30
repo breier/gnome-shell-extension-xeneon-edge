@@ -7,15 +7,18 @@ import {WindowGuardian} from '../../lib/display/windowPlacement.js';
 import {wait} from '../fixtures.js';
 import {assert, assertEquals, test} from '../harness.js';
 
+const ws1 = {};
+
 const FakeWindow = GObject.registerClass({
     Properties: {
         title: GObject.ParamSpec.string('title', 'title', 'title', GObject.ParamFlags.READWRITE, ''),
     },
     Signals: {unmanaged: {}, shown: {}},
 }, class FakeWindow extends GObject.Object {
-    _init({cls = 'xeneon-edge', title = 'Xeneon Edge Dashboard', width = 2200, height = 1250} = {}) {
+    _init({cls = 'xeneon-edge', title = 'Xeneon Edge Dashboard', width = 2200, height = 1250, workspace = ws1} = {}) {
         super._init({title});
         this.cls = cls;
+        this.workspace = workspace;
         this.monitor = 0;
         this.x = 0;
         this.y = 224;
@@ -33,6 +36,7 @@ const FakeWindow = GObject.registerClass({
         this.lowerCalls = 0;
         this.deleteCalls = 0;
         this.activated = 0;
+        this.focused = 0;
         this.ignoreMove = false;
         this.requireFitForMove = false;
         this.minimized = false;
@@ -52,7 +56,7 @@ const FakeWindow = GObject.registerClass({
     is_maximized() { return this.maximized; }
     get_maximize_flags() { return this.maximized ? Meta.MaximizeFlags.BOTH : 0; }
     is_on_all_workspaces() { return this.stuck; }
-    get_workspace() { return {}; }
+    get_workspace() { return this.workspace; }
     unmake_fullscreen() { this.unmakeCalls++; }
     maximize() { this.maximized = true; }
     unmaximize() { this.unmaximizeCalls++; this.maximized = false; }
@@ -61,6 +65,7 @@ const FakeWindow = GObject.registerClass({
     lower() { this.lowerCalls++; }
     delete() { this.deleteCalls++; }
     activate() { this.activated++; }
+    focus() { this.focused++; }
     move_resize_frame(_userOp, x, y, w, h) {
         this.resizeCalls++;
         this.x = x;
@@ -87,7 +92,7 @@ const target = {
 };
 
 function makeGuardian(onStateChanged = () => {}) {
-    globalThis.global = {display: {focus_window: null}, get_current_time: () => 0};
+    globalThis.global = {display: {focus_window: null}, workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
     return new WindowGuardian({uuid: 'test', getTargetMonitor: () => target, onStateChanged});
 }
 
@@ -120,7 +125,7 @@ test('windowGuardian: waits until shown, maximizes on target without fullscreen 
 
 test('windowGuardian: does not maximize on primary before async Wayland move completes, and never auto-switches tabs on focus change', async () => {
     const closedTabs = [];
-    globalThis.global = {display: {focus_window: null}, get_current_time: () => 0};
+    globalThis.global = {display: {focus_window: null}, workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
     const guardian = new WindowGuardian({
         uuid: 'test',
         getTargetMonitor: () => target,
@@ -198,7 +203,7 @@ test('windowGuardian: circuit breaker caps retries for a stubborn window', async
 
 test('windowGuardian: reports dash window changes', () => {
     const seen = [];
-    globalThis.global = {display: {focus_window: null}, get_current_time: () => 0};
+    globalThis.global = {display: {focus_window: null}, workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
     const guardian = new WindowGuardian({
         uuid: 'test', getTargetMonitor: () => target, onStateChanged: () => {}, onDashWindowChanged: w => seen.push(Boolean(w)),
     });
@@ -211,7 +216,7 @@ test('windowGuardian: reports dash window changes', () => {
 
 test('focusGuard: restores previous focus unless paused', async () => {
     globalThis.global = {display: {}, get_current_time: () => 0};
-    const guard = new FocusGuard({isDashboardWindow: w => w.cls === 'xeneon-edge'});
+    const guard = new FocusGuard({isDashboardWindow: w => w.cls === 'xeneon-edge', getActiveWorkspace: () => ws1});
     const dash = new FakeWindow();
     const editor = new FakeWindow({cls: 'editor'});
     editor.visible = true;
@@ -221,19 +226,19 @@ test('focusGuard: restores previous focus unless paused', async () => {
     focused = dash;
     guard.onFocusChanged(dash, () => focused, () => 0);
     await wait(150);
-    assertEquals(editor.activated, 1, 'focus returned to editor');
+    assert(editor.focused === 1 && editor.activated === 0, 'focus returned to editor via focus()');
 
     guard.setPaused(true);
     await wait(260);
     guard.onFocusChanged(dash, () => focused, () => 0);
     await wait(150);
-    assertEquals(editor.activated, 1, 'paused guard leaves focus alone');
+    assert(editor.focused === 1 && editor.activated === 0, 'paused guard leaves focus alone');
     guard.destroy();
 });
 
 test('focusGuard: drops unmanaged windows from history and does not reactivate them', async () => {
     globalThis.global = {display: {}, get_current_time: () => 0};
-    const guard = new FocusGuard({isDashboardWindow: w => w.cls === 'xeneon-edge'});
+    const guard = new FocusGuard({isDashboardWindow: w => w.cls === 'xeneon-edge', getActiveWorkspace: () => ws1});
     const dash = new FakeWindow();
     const editor = new FakeWindow({cls: 'editor'});
     editor.visible = true;
@@ -244,7 +249,38 @@ test('focusGuard: drops unmanaged windows from history and does not reactivate t
     focused = dash;
     guard.onFocusChanged(dash, () => focused, () => 0);
     await wait(150);
-    assertEquals(editor.activated, 0, 'unmanaged window not reactivated');
+    assert(editor.focused === 0 && editor.activated === 0, 'unmanaged window not refocused');
+    guard.destroy();
+});
+
+test('focusGuard: ignores windows on other workspaces and uses focus() on active workspace', async () => {
+    const ws2 = {};
+    const ws3 = {};
+    let activeWs = ws1;
+    globalThis.global = {display: {}, get_current_time: () => 0};
+    const guard = new FocusGuard({isDashboardWindow: w => w.cls === 'xeneon-edge', getActiveWorkspace: () => activeWs});
+    const dash = new FakeWindow();
+    const browser = new FakeWindow({cls: 'browser', workspace: ws2});
+    const editor = new FakeWindow({cls: 'editor', workspace: ws1});
+    browser.visible = true;
+    editor.visible = true;
+    let focused = browser;
+
+    guard.onFocusChanged(browser, () => focused, () => 0);
+    focused = editor;
+    guard.onFocusChanged(editor, () => focused, () => 0);
+
+    activeWs = ws3;
+    focused = dash;
+    guard.onFocusChanged(dash, () => focused, () => 0);
+    await wait(150);
+    assert(editor.focused === 0 && editor.activated === 0 && browser.focused === 0 && browser.activated === 0, 'empty workspace leaves off-workspace windows alone');
+
+    await wait(260);
+    activeWs = ws2;
+    guard.onFocusChanged(dash, () => focused, () => 0);
+    await wait(150);
+    assert(browser.focused === 1 && browser.activated === 0 && editor.focused === 0 && editor.activated === 0, 'restores most recent window on active workspace via focus()');
     guard.destroy();
 });
 
