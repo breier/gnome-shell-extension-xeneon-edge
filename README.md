@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/icon.png" alt="Xeneon Edge Widgets icon" width="96">
+</p>
+
 # Xeneon Edge Widgets
 
 GNOME Shell extension that turns an auxiliary touch display (built for the 2560×720 Corsair Xeneon Edge) into a widget dashboard. Pure GJS with no Node.js, Wine, or background service required.
