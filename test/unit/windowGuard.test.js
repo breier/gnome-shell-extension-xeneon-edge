@@ -2,6 +2,7 @@
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 
+import {TabOrchestrator} from '../../lib/app/tabOrchestrator.js';
 import {FocusGuard} from '../../lib/display/focusGuard.js';
 import {WindowGuardian} from '../../lib/display/windowPlacement.js';
 import {wait} from '../fixtures.js';
@@ -91,8 +92,17 @@ const target = {
     isSolePrimary: false,
 };
 
+function makeMockDisplay(overrides = {}) {
+    return {
+        focus_window: null,
+        sort_windows_by_stacking: wins => [...wins],
+        unset_input_focus: () => {},
+        ...overrides,
+    };
+}
+
 function makeGuardian(onStateChanged = () => {}) {
-    globalThis.global = {display: {focus_window: null}, workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
+    globalThis.global = {display: makeMockDisplay(), workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
     return new WindowGuardian({uuid: 'test', getTargetMonitor: () => target, onStateChanged});
 }
 
@@ -125,7 +135,7 @@ test('windowGuardian: waits until shown, maximizes on target without fullscreen 
 
 test('windowGuardian: does not maximize on primary before async Wayland move completes, and never auto-switches tabs on focus change', async () => {
     const closedTabs = [];
-    globalThis.global = {display: {focus_window: null}, workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
+    globalThis.global = {display: makeMockDisplay(), workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
     const guardian = new WindowGuardian({
         uuid: 'test',
         getTargetMonitor: () => target,
@@ -203,7 +213,7 @@ test('windowGuardian: circuit breaker caps retries for a stubborn window', async
 
 test('windowGuardian: reports dash window changes', () => {
     const seen = [];
-    globalThis.global = {display: {focus_window: null}, workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
+    globalThis.global = {display: makeMockDisplay(), workspace_manager: {get_active_workspace: () => ws1}, get_current_time: () => 0};
     const guardian = new WindowGuardian({
         uuid: 'test', getTargetMonitor: () => target, onStateChanged: () => {}, onDashWindowChanged: w => seen.push(Boolean(w)),
     });
@@ -296,5 +306,158 @@ test('windowGuardian: unmaximizes partially maximized windows before moving moni
     await wait(30);
 
     assert(win.unmaximizeCalls === 1 && win.monitor === 1 && win.maximized, 'half-tiled window unmaximized before move and maximized on target');
+    guardian.destroy();
+});
+
+test('mock compositor: Dashboard stays on top across tab alternation, focus changes, MRU close, empty workspace, and restacks', async () => {
+    const ws2 = {};
+    let activeWs = ws1;
+    let clock = 1;
+    const stack = [];
+    let focusWindow = null;
+    let unsetCalls = 0;
+
+    let guardian;
+    const display = {
+        get focus_window() { return focusWindow; },
+        sort_windows_by_stacking: wins => stack.filter(w => wins.includes(w)),
+        unset_input_focus: () => {
+            unsetCalls++;
+            focusWindow = null;
+            guardian.onFocusChanged(null, () => ++clock);
+        },
+    };
+    globalThis.global = {
+        display,
+        workspace_manager: {get_active_workspace: () => activeWs},
+        get_current_time: () => ++clock,
+    };
+
+    const moveTop = w => {
+        const idx = stack.indexOf(w);
+        if (idx >= 0) stack.splice(idx, 1);
+        stack.push(w);
+    };
+    const moveBottom = w => {
+        const idx = stack.indexOf(w);
+        if (idx >= 0) stack.splice(idx, 1);
+        stack.unshift(w);
+    };
+    const setFocus = w => {
+        focusWindow = w;
+        if (w) moveTop(w);
+        guardian.onFocusChanged(w, () => ++clock);
+    };
+    const makeWin = props => {
+        const w = new FakeWindow(props);
+        w.visible = true;
+        w.raise = () => {
+            w.raiseCalls++;
+            moveTop(w);
+            guardian.onRestacked();
+        };
+        w.lower = () => {
+            w.lowerCalls++;
+            moveBottom(w);
+            guardian.onRestacked();
+        };
+        w.focus = () => {
+            w.focused++;
+            setFocus(w);
+        };
+        stack.push(w);
+        return w;
+    };
+
+    const tabsCfg = [{id: 'ha', label: 'Home Assistant', url: 'http://127.0.0.1:8123/', rev: 1}];
+    guardian = new WindowGuardian({uuid: 'test', getTargetMonitor: () => target, onStateChanged: () => {}});
+    const orch = new TabOrchestrator({
+        readTabs: () => tabsCfg,
+        isDashOpen: () => guardian.hasAnyWindow,
+        getWindows: () => guardian,
+        openUrl: () => {},
+        onSync: () => {},
+    });
+
+    const dashWin = makeWin({cls: 'xeneon-edge', title: 'Xeneon Edge Dashboard'});
+    const haWin = makeWin({cls: 'xeneon-edge', title: 'Home Assistant'});
+    const appA = makeWin({cls: 'editor', title: 'App A'});
+    const appB = makeWin({cls: 'terminal', title: 'App B'});
+    const appC = makeWin({cls: 'browser', title: 'App C'});
+
+    const topTab = () => stack.filter(w => w === dashWin || w === haWin).at(-1);
+    const assertInvariant = label => {
+        if (orch.activeId === 'dashboard') {
+            assertEquals(topTab(), dashWin, `${label}: dashboard on top`);
+            assert(focusWindow !== haWin, `${label}: haWin does not keep focus`);
+        } else {
+            assertEquals(topTab(), haWin, `${label}: haWin on top`);
+        }
+    };
+
+    guardian.expectTabWindow('dashboard');
+    guardian.watchWindow(dashWin);
+    guardian.expectTabWindow('ha');
+    guardian.watchWindow(haWin);
+    await wait(30);
+    setFocus(appA);
+    assertInvariant('initial');
+
+    orch.select('ha');
+    setFocus(haWin);
+    assertInvariant('switch to ha');
+    orch.select('dashboard');
+    assertInvariant('switch back to dashboard');
+
+    // Rapid alternation (< 100 ms, inside 220 ms FocusGuard cooldown)
+    for (let i = 0; i < 4; i++) {
+        orch.select('ha');
+        setFocus(haWin);
+        assertInvariant(`rapid ha ${i}`);
+        orch.select('dashboard');
+        assertInvariant(`rapid dashboard ${i}`);
+    }
+
+    // Focus external windows while compositor tries to float last-focused haWin
+    for (const app of [appB, appC, appA]) {
+        setFocus(app);
+        moveTop(haWin);
+        guardian.onRestacked();
+        assertInvariant(`focus ${app.title} + spurious restack`);
+    }
+
+    // Closing appA with Mutter MRU fallback focusing and raising haWin
+    appA.emit('unmanaged');
+    focusWindow = haWin;
+    moveTop(haWin);
+    guardian.onFocusChanged(haWin, () => ++clock);
+    guardian.onRestacked();
+    assertEquals(topTab(), dashWin, 'MRU fallback after appA close: dashboard re-raised immediately');
+    await wait(100);
+    assertInvariant('MRU fallback after appA close');
+
+    // Switch to empty workspace: unpausing from ha must unset_input_focus off haWin
+    activeWs = ws2;
+    orch.select('ha');
+    setFocus(haWin);
+    assertInvariant('ha on empty ws');
+    const prevUnset = unsetCalls;
+    orch.select('dashboard');
+    assert(unsetCalls > prevUnset && focusWindow === null, 'unset_input_focus cleared haWin on empty workspace');
+    assertInvariant('dashboard on empty ws');
+
+    // Cancel pending FocusGuard timer when switching Dashboard -> HA within 30 ms
+    activeWs = ws1;
+    setFocus(appB);
+    focusWindow = dashWin;
+    guardian.onFocusChanged(dashWin, () => ++clock);
+    await wait(15);
+    orch.select('ha');
+    setFocus(haWin);
+    const prevAppBFocus = appB.focused;
+    await wait(120);
+    assertEquals(appB.focused, prevAppBFocus, 'pending FocusGuard timer cancelled on switch to HA');
+    assertInvariant('HA kept focus after cancelled timer');
+
     guardian.destroy();
 });
