@@ -131,7 +131,7 @@ test('widgetLayout: parses state, clamps rects, avoids overlaps, and filters con
     assertEquals(reset.widgets.b.portrait, {x: 0, y: 4, w: 4, h: 3}, 'portrait untouched');
 });
 
-test('WidgetRegistry: discovers built-ins, validates user widgets, blocks collisions and symlinks', () => {
+test('WidgetRegistry: discovers built-ins, validates user widgets, blocks collisions and symlinks', async () => {
     const builtInDir = GLib.canonicalize_filename('../../web/widgets', GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]));
     const userDir = makeTempDir('xeneon-widgets-test');
     try {
@@ -156,7 +156,7 @@ test('WidgetRegistry: discovers built-ins, validates user widgets, blocks collis
         Gio.File.new_for_path(GLib.build_filenamev([symDir, 'escape.txt'])).make_symbolic_link('/etc/hosts', null);
 
         const registry = new WidgetRegistry({builtInDir, userDir});
-        registry.scan();
+        await registry.scan();
 
         const builtInIds = registry.valid.filter(w => w.source === 'builtin').map(w => w.id).sort();
         assertEquals(builtInIds, ['clock', 'fps', 'media', 'starcitizen', 'system', 'volume'], 'all 6 built-ins discovered');
@@ -175,7 +175,7 @@ test('WidgetRegistry: discovers built-ins, validates user widgets, blocks collis
 
         const revBefore = registry.valid.find(w => w.id === 'hello').rev;
         writeFile(GLib.build_filenamev([goodDir, 'widget.js']), 'export function mount(el) { el.textContent = "updated!!"; }\n');
-        registry.refresh();
+        await registry.refresh();
         const revAfter = registry.valid.find(w => w.id === 'hello').rev;
         assert(revAfter !== revBefore, 'rev changes when widget asset changes');
         registry.destroy();
@@ -184,17 +184,17 @@ test('WidgetRegistry: discovers built-ins, validates user widgets, blocks collis
     }
 });
 
-test('WidgetRegistry: refresh picks up updated built-in widget rev', () => {
+test('WidgetRegistry: refresh picks up updated built-in widget rev', async () => {
     const fakeBuiltIn = makeTempDir('xeneon-builtin-test');
     try {
         const wDir = GLib.build_filenamev([fakeBuiltIn, 'demo']);
         writeFile(GLib.build_filenamev([wDir, 'manifest.json']), JSON.stringify({id: 'demo', name: 'Demo', version: '1.0.0'}));
         writeFile(GLib.build_filenamev([wDir, 'widget.js']), 'export function mount() {}\n');
         const registry = new WidgetRegistry({builtInDir: fakeBuiltIn, userDir: null, ensureUserDir: false});
-        registry.scan();
+        await registry.scan();
         const rev1 = registry.valid.find(w => w.id === 'demo').rev;
         writeFile(GLib.build_filenamev([wDir, 'style.css']), '[data-widget="demo"] { color: red; }\n');
-        registry.refresh();
+        await registry.refresh();
         const rev2 = registry.valid.find(w => w.id === 'demo').rev;
         assert(rev2 !== rev1, 'refresh detects built-in widget asset changes');
         registry.destroy();

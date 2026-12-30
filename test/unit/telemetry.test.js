@@ -6,7 +6,7 @@ import Meta from 'gi://Meta';
 
 import {FpsTracker, computeFrameMetrics} from '../../lib/telemetry/fpsTracker.js';
 import {classifyGameWindow, cleanGameTitle} from '../../lib/telemetry/gameWindow.js';
-import {discoverSensorsSync, resolveSelectedSensors} from '../../lib/telemetry/sensorCatalog.js';
+import {discoverSensors, resolveSelectedSensors} from '../../lib/telemetry/sensorCatalog.js';
 import {resolveSymlink} from '../../lib/telemetry/sysfs.js';
 import {parseCpu, parseMemory, parseNetwork, parseSwap} from '../../lib/telemetry/systemStats.js';
 import {compassDir, formatWind} from '../../web/widgets/clock/widget.js';
@@ -111,7 +111,7 @@ test('web: formats wind, 0-100 Mbps default network rates, and FPS graph ceiling
     assertEquals(pickCeiling([500]), 540, 'beyond table');
 });
 
-test('sensorCatalog: resolves auto, explicit junction/mem, off, and fails safe on unknown IDs', () => {
+test('sensorCatalog: resolves auto, explicit junction/mem, off, and fails safe on unknown IDs', async () => {
     const catalog = {
         gpus: [
             {id: 'amdgpu:0000:03:00.0', vram: 16e9, busyPath: '/sys/card1/busy', realDev: '/dev/gpu1'},
@@ -147,7 +147,7 @@ test('sensorCatalog: resolves auto, explicit junction/mem, off, and fails safe o
         'unknown/traversal IDs fail safely back to auto'
     );
 
-    const live = discoverSensorsSync();
+    const live = await discoverSensors();
     assert(Array.isArray(live.temps) && Array.isArray(live.gpus), 'live sensor discovery returns structured arrays');
 });
 
