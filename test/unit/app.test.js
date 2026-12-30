@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import {deriveDeckState} from '../../lib/app/deckState.js';
+import {computeTabBarLayout} from '../../lib/app/tabBarLayout.js';
 import {TabOrchestrator} from '../../lib/app/tabOrchestrator.js';
 import {TabState} from '../../lib/app/tabState.js';
 import {initTouch} from '../../web/touch.js';
@@ -188,4 +189,16 @@ test('touch: single tap clicks despite edge shrink, respects slop, and recovers 
         globalThis.document = prevDocument;
         globalThis.PointerEvent = prevPointerEvent;
     }
+});
+
+test('tabBarLayout: places tab bar at top in portrait and on left in landscape', () => {
+    const portrait = computeTabBarLayout({x: 3440, y: 0, width: 540, height: 1920});
+    assertEquals(portrait.vertical, false, 'portrait uses horizontal top bar');
+    assertEquals(portrait.bar, {x: 3440, y: 0, width: 540, height: 44}, 'portrait bar geometry');
+    assertEquals(portrait.content, {x: 3440, y: 44, width: 540, height: 1876}, 'portrait content geometry');
+
+    const landscape = computeTabBarLayout({x: 0, y: 1440, width: 1920, height: 540});
+    assertEquals(landscape.vertical, true, 'landscape uses vertical left bar');
+    assertEquals(landscape.bar, {x: 0, y: 1440, width: 44, height: 540}, 'landscape bar geometry');
+    assertEquals(landscape.content, {x: 44, y: 1440, width: 1876, height: 540}, 'landscape content geometry');
 });

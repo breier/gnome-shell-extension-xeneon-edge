@@ -3,6 +3,10 @@
     padding: 7px 12px;
 }
 
+.xeneon-edge-tabbar-vertical {
+    padding: 12px 7px;
+}
+
 .xeneon-edge-tab {
     background-color: #121622;
     color: #8591ab;
@@ -13,6 +17,14 @@
     max-width: 170px;
     font-size: 13px;
     font-weight: 500;
+}
+
+.xeneon-edge-tab-vertical {
+    padding: 14px 4px;
+    margin-right: 0;
+    margin-bottom: 8px;
+    max-width: none;
+    max-height: 170px;
 }
 
 .xeneon-edge-tab:hover {
@@ -30,5 +42,10 @@
 
 .xeneon-edge-tab-reload {
     margin-right: 0;
+    margin-bottom: 0;
     padding: 4px 10px;
+}
+
+.xeneon-edge-tab-vertical.xeneon-edge-tab-reload {
+    padding: 10px 4px;
 }
