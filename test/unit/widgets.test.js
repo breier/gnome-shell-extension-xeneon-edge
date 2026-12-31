@@ -88,11 +88,11 @@ test('widgetManifest: validates manifest schema, settings, and rejects mismatche
     assertEquals(good.manifest.permissions.connect, ['http://127.0.0.1:8080'], 'origin preserved');
     assert(good.manifest.settings.find(s => s.key === 'token').secret === true, 'password marked secret');
 
-    const pubCfg = buildPublicConfig({}, [{...good.manifest, source: 'user', rev: '1', enabled: true, landscape: {x: 0, y: 0, w: 4, h: 4}, portrait: {x: 0, y: 0, w: 4, h: 2}, settings: {flag: true, rate: 10, title: 'Hi', token: 'top-secret', mode: 'a'}, settingsSchema: good.manifest.settings}]);
+    const pubCfg = buildPublicConfig([{...good.manifest, source: 'user', rev: '1', enabled: true, landscape: {x: 0, y: 0, w: 4, h: 4}, portrait: {x: 0, y: 0, w: 4, h: 2}, settings: {flag: true, rate: 10, title: 'Hi', token: 'top-secret', mode: 'a'}, settingsSchema: good.manifest.settings}]);
     assertEquals(pubCfg.widgets[0].settings.token, undefined, 'secret setting stripped from public config');
     assertEquals(pubCfg.widgets[0].settings.title, 'Hi', 'non-secret setting preserved');
     assertEquals(pubCfg.weather, null, 'weather null when clock absent or disabled');
-    const withClockWeather = buildPublicConfig({}, [{id: 'clock', name: 'Clock', source: 'builtin', entry: 'widget.js', style: null, rev: '1', enabled: true, landscape: {x: 0, y: 0, w: 4, h: 4}, portrait: {x: 0, y: 0, w: 4, h: 2}, settings: {weatherEnabled: true, weatherLabel: 'Paris', weatherLatitude: 48.85, weatherLongitude: 2.35, weatherFahrenheit: true}, settingsSchema: [], permissions: {connect: []}}]);
+    const withClockWeather = buildPublicConfig([{id: 'clock', name: 'Clock', source: 'builtin', entry: 'widget.js', style: null, rev: '1', enabled: true, landscape: {x: 0, y: 0, w: 4, h: 4}, portrait: {x: 0, y: 0, w: 4, h: 2}, settings: {weatherEnabled: true, weatherLabel: 'Paris', weatherLatitude: 48.85, weatherLongitude: 2.35, weatherFahrenheit: true}, settingsSchema: [], permissions: {connect: []}}]);
     assertEquals(withClockWeather.weather, {lat: 48.85, lon: 2.35, label: 'Paris', unit: 'fahrenheit'}, 'weather derived from clock widget settings');
 
     assert(!validateManifest({id: 'other', name: 'X', version: '1.0'}, {dirName: 'sample', hasFile}).ok, 'id mismatch rejected');
@@ -109,6 +109,8 @@ test('widgetManifest: validates manifest schema, settings, and rejects mismatche
 test('widgetLayout: parses state, clamps rects, avoids overlaps, and filters connect origins', () => {
     const empty = parseWidgetsStateJson('{bad json');
     assertEquals(empty, {widgets: {}}, 'malformed state falls back safely');
+    const invalidIds = parseWidgetsStateJson('{"widgets":{"__proto__":{"enabled":true},"Bad ID":{"enabled":true},"valid_1":{"enabled":false}}}');
+    assertEquals(Object.keys(invalidIds.widgets), ['valid_1'], 'rejects invalid and prototype-polluting widget IDs');
 
     assertEquals(clampRect({x: 30, y: -2, w: 6, h: 10}, 'landscape', {w: 2, h: 2}), {x: 30, y: 0, w: 6, h: 8}, 'landscape overflow x preserved');
     assertEquals(clampRect({x: 50, y: 0, w: 6, h: 4}, 'landscape', {w: 2, h: 2}), {x: 42, y: 0, w: 6, h: 4}, 'landscape x clamped to maxCols');

@@ -171,6 +171,11 @@ test('tabOrchestrator: openTransientTab creates, reloads, and cleans up transien
     assert(syncs > syncsBefore, 'onSync called on transient close');
 
     orch.openTransientTab({id: 'youtube', label: 'YouTube', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk'});
+    assertEquals(orch.openTransientTab({id: 'bad|id', label: 'Bad', url: 'https://example.com/'}), false, 'rejects invalid transient tab ID');
+    assertEquals(orch.openTransientTab({id: 'dashboard', label: 'Dash', url: 'https://example.com/'}), false, 'rejects reserved dashboard ID');
+    for (let i = 1; i <= 7; i++)
+        assert(orch.openTransientTab({id: `t${i}`, label: `T${i}`, url: `https://example.com/${i}`}), `transient tab ${i} accepted up to MAX_TABS`);
+    assertEquals(orch.openTransientTab({id: 't8', label: 'T8', url: 'https://example.com/8'}), false, 'rejects transient tab beyond MAX_TABS');
     orch.reset();
     assertEquals(orch.tabs, [], 'transient tabs cleared on reset');
 });
