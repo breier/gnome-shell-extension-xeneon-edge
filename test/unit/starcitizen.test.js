@@ -8,8 +8,8 @@ import {encodeHuffman} from '../../lib/starcitizen/hpackHuffman.js';
 import {WIRE_32BIT, WIRE_64BIT, WIRE_BYTES, WIRE_VARINT, decodeListActionsResponse, decodeTriggerActionResponse, encodeTriggerActionRequest, writeString, writeTag, writeVarint} from '../../lib/starcitizen/protoWire.js';
 import {StarCitizenService} from '../../lib/starcitizen/starCitizenService.js';
 import {decodeTelemetryFrame} from '../../lib/starcitizen/telemetryDecoder.js';
-import {groupActionCatalog, humanizeActionName, parseBlockedActions, resolveModeButtons} from '../../web/widgets/starcitizen/actions.js';
-import {faceArcStyle, fmtAlt, fmtEta, hasCriticalTelemetry} from '../../web/widgets/starcitizen/views.js';
+import {groupActionCatalog, humanizeActionName, normalizeCatalog, parseBlockedActions, resolveModeButtons} from '../../web/widgets/starcitizen/actions.js';
+import {esc, faceArcStyle, fmtAlt, fmtEta, hasCriticalTelemetry} from '../../web/widgets/starcitizen/views.js';
 import {deriveContext, resolveMode} from '../../web/widgets/starcitizen/widget.js';
 import {wait} from '../fixtures.js';
 import {assert, assertEquals, test} from '../harness.js';
@@ -147,15 +147,43 @@ test('starcitizen: telemetryDecoder decodes Vehicle/Actor/Game frames and derive
         {name: 'v_quantum_custom_jump', category: 'quantum', holdable: true},
         {name: 'v_unlisted_gizmo', category: 'misc', holdable: false},
     ];
-    assertEquals(humanizeActionName('v_quantum_custom_jump'), 'QUANTUM CUSTOM JUM', 'humanizes and caps unknown action name');
+    assertEquals(humanizeActionName('v_quantum_custom_jump'), 'QUANTUM CUSTOM JUMP', 'humanizes and caps unknown action name');
     const qtBtns = resolveModeButtons('quantum', catalog);
     assert(qtBtns.some(b => b.name === 'v_quantum_custom_jump' && b.holdable), 'extra catalog action included in matching mode');
     const grouped = groupActionCatalog(catalog);
     assertEquals(grouped.all.length, 3, 'all-actions catalog keeps every triggerable action');
     assert(grouped.all.some(b => b.name === 'v_unlisted_gizmo'), 'unlisted action surfaced in all-actions catalog');
 
+    const dupCatalog = [
+        {name: 'v_lights', category: 'flight', holdable: false},
+        {name: 'v_lights_on', category: 'flight', holdable: false},
+        {name: 'v_lights_off', category: 'flight', holdable: false},
+        {name: 'v_light_amplification_toggle', category: 'flight', holdable: false},
+        {name: 'v_light_amplification_on', category: 'flight', holdable: false},
+        {name: 'v_light_amplification_off', category: 'flight', holdable: false},
+        {name: 'v_only_on', category: 'flight', holdable: false},
+        {name: 'v_only_off', category: 'flight', holdable: false},
+        {name: 'v_flightready', category: 'power', holdable: false},
+        {name: 'v_mining_use_consumable1', category: 'mining', holdable: false},
+        {name: 'v_advanced_hud_a', category: 'cockpit', holdable: false},
+        {name: 'v_advanced_hud_b', category: 'cockpit', holdable: false},
+        {name: 'toggleEquipHelmet', category: 'on_foot', holdable: false},
+        {name: 'toggle_flashlight', category: 'on_foot', holdable: false},
+        {name: 'toggle_flashlight', category: 'on_foot', holdable: false},
+        {name: 'v_starmap', category: 'general', holdable: false},
+    ];
+    const normNames = normalizeCatalog(dupCatalog).map(a => a.name);
+    assert(!normNames.includes('v_lights_on') && !normNames.includes('v_lights_off'), 'drops lights on/off when toggle exists');
+    assert(!normNames.includes('v_light_amplification_on') && !normNames.includes('v_light_amplification_off'), 'drops light amp on/off when toggle exists');
+    assert(normNames.includes('v_only_on') && normNames.includes('v_only_off'), 'keeps on/off when no toggle exists');
+    assertEquals(normNames.filter(n => n === 'toggle_flashlight').length, 1, 'dedupes identical action names');
+    const onFoot = resolveModeButtons('on_foot', dupCatalog).map(b => b.name);
+    assert(onFoot.includes('toggleEquipHelmet') && onFoot.includes('toggle_flashlight') && onFoot.includes('v_starmap'), 'keeps on-foot preset actions');
+    assert(!onFoot.includes('v_lights') && !onFoot.includes('v_flightready') && !onFoot.includes('v_mining_use_consumable1') && !onFoot.includes('v_advanced_hud_a'), 'excludes ship actions from on_foot');
+
     const blocked = parseBlockedActions(' EJECT , v_lights ; destruct ');
-    assertEquals(Array.from(blocked), ['eject', 'v_lights', 'destruct'], 'parses blocked actions case-insensitively');
+    assertEquals(Array.from(blocked.exact), ['eject', 'v_lights', 'destruct'], 'parses blocked exact actions case-insensitively');
+    assertEquals(blocked.globs.length, 0, 'no globs when no wildcards');
     assert(!resolveModeButtons('flight', catalog, blocked).some(b => b.name === 'v_lights'), 'hides blocked action by ID with catalog');
     assert(!resolveModeButtons('flight', [], blocked).some(b => b.name === 'v_lights'), 'hides blocked action in preset fallback');
     const emergencyCatalog = [
@@ -167,6 +195,37 @@ test('starcitizen: telemetryDecoder decodes Vehicle/Actor/Game frames and derive
     const filtered = groupActionCatalog(emergencyCatalog, blocked);
     assertEquals(filtered.all.map(b => b.name), ['v_vtol_toggle'], 'hides blocked actions by ID and label in drawer');
     assertEquals(filtered.categories.map(c => c.key), ['flight'], 'omits categories emptied by blocked actions');
+
+    const globBlocked = parseBlockedActions('WEAPON PIP *, HEADTRACK *, v_aim_?, foo.bar');
+    assertEquals(globBlocked.globs.length, 3, 'parses wildcard entries as globs');
+    assertEquals(Array.from(globBlocked.exact), ['foo.bar'], 'keeps non-wildcard entries exact');
+    const pipCatalog = [
+        {name: 'v_weapon_pip_lead', category: 'combat', holdable: false},
+        {name: 'v_headtrack_recenter', category: 'combat', holdable: false},
+        {name: 'v_aim_1', category: 'combat', holdable: false},
+        {name: 'v_aim_12', category: 'combat', holdable: false},
+        {name: 'fooXbar', category: 'combat', holdable: false},
+        {name: 'foo.bar', category: 'combat', holdable: false},
+    ];
+    const pipMode = resolveModeButtons('combat', pipCatalog, globBlocked).map(b => b.name);
+    assert(!pipMode.includes('v_weapon_pip_lead') && !pipMode.includes('v_headtrack_recenter'), 'globs hide WEAPON PIP * and HEADTRACK * in mode');
+    assert(!pipMode.includes('v_aim_1') && pipMode.includes('v_aim_12'), '? matches single character only');
+    assert(pipMode.includes('fooXbar') && !pipMode.includes('foo.bar'), 'regex metacharacters like dot are escaped literally');
+    const pipDrawer = groupActionCatalog(pipCatalog, globBlocked).all.map(b => b.name);
+    assert(!pipDrawer.includes('v_weapon_pip_lead') && !pipDrawer.includes('v_headtrack_recenter') && pipDrawer.includes('v_aim_12') && pipDrawer.includes('fooXbar'), 'glob filtering applies to drawer catalog');
+
+    const leakCatalog = [
+        {name: 'v_lights', category: 'flight', holdable: false},
+        {name: 'v_salvage_power', category: 'flight_salvage', holdable: false},
+        {name: 'v_mining_laser_power', category: 'mining', holdable: false},
+        {name: 'v_headtrack_recenter', category: 'general', holdable: false},
+    ];
+    const flightBtns = resolveModeButtons('flight', leakCatalog).map(b => b.name);
+    assert(flightBtns.includes('v_lights') && !flightBtns.includes('v_salvage_power') && !flightBtns.includes('v_mining_laser_power'), 'flight excludes salvage/mining actions');
+    const salvageBtns = resolveModeButtons('salvage', leakCatalog).map(b => b.name);
+    assert(salvageBtns.includes('v_salvage_power') && !salvageBtns.includes('v_headtrack_recenter'), 'salvage keeps salvage actions and excludes headtrack');
+    assert(resolveModeButtons('mining', leakCatalog).some(b => b.name === 'v_mining_laser_power'), 'mining mode keeps mining actions');
+    assertEquals(esc(`<a href="x" title='y'>&</a>`), '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;', 'esc escapes quotes as well as HTML chars');
     assertEquals(fmtAlt(null), 'EVA', 'null alt');
     assertEquals(fmtAlt(840), '840m', 'meters');
     assertEquals(fmtAlt(1420), '1.4km', 'km');
@@ -188,9 +247,15 @@ test('starcitizen: telemetryDecoder decodes Vehicle/Actor/Game frames and derive
     assertEquals(hasCriticalTelemetry({vehicle: {shields: {level: 0.8, faces: [0.9, 0.7, 0.8, 0.6]}, health: 0.9, flight: {h2Fuel: 0.6, qtFuel: null}}}), false, 'healthy vehicle not critical');
     assertEquals(hasCriticalTelemetry({vehicle: {shields: {level: 0.6, faces: [0.9, 0.18, 0.8, 0.7]}, health: 0.9, flight: {h2Fuel: 0.6}}}), true, 'single critical shield face triggers alert');
     assertEquals(hasCriticalTelemetry({vehicle: {flight: {h2Fuel: 0.2}}}), true, 'low hydrogen triggers alert');
+    assertEquals(hasCriticalTelemetry({vehicle: {shields: {level: 0, faces: [0, 0, 0, 0]}, health: 1, quantum: {state: 'TRAVELING'}, flight: {h2Fuel: 0.8, qtFuel: 0.6}}}), false, 'quantum travel suppresses shield alert');
+    assertEquals(hasCriticalTelemetry({vehicle: {shields: {level: 0, faces: [0, 0, 0, 0]}, health: 1, masterMode: {mode: 'NAV'}, flight: {h2Fuel: 0.8, qtFuel: 0.6}}}), false, 'NAV mode suppresses shield alert');
+    assertEquals(hasCriticalTelemetry({vehicle: {shields: {level: 0, faces: [0, 0, 0, 0]}, health: 1, quantum: {state: 'TRAVELING'}, flight: {h2Fuel: 0.8, qtFuel: 0.15}}}), true, 'quantum travel still alerts on low QT fuel');
     const g = c => ({current: c, max: 100});
-    assertEquals(hasCriticalTelemetry({vehicle: null, actor: {vitals: {health: g(80), oxygen: g(70), thirst: g(60), hunger: g(50)}}}), false, 'healthy actor not critical');
-    assertEquals(hasCriticalTelemetry({vehicle: null, actor: {vitals: {health: g(80), oxygen: g(12), thirst: g(60), hunger: g(50)}}}), true, 'low oxygen triggers alert');
+    assertEquals(hasCriticalTelemetry({vehicle: null, actor: {vitals: {health: g(80), oxygen: g(12), thirst: g(60), hunger: g(50)}}}), false, 'standby without locomotion not critical');
+    assertEquals(hasCriticalTelemetry({game: {state: 'front_end'}, vehicle: null, actor: {state: {locomotion: 'on_foot'}, vitals: {health: g(0), oxygen: g(0)}}}), false, 'front_end not critical');
+    assertEquals(hasCriticalTelemetry({game: {state: 'in_game'}, vehicle: null, actor: {state: {locomotion: 'on_foot'}, vitals: {health: {current: 0, max: 0}, oxygen: null}}}), false, 'missing vitals not critical');
+    assertEquals(hasCriticalTelemetry({vehicle: null, actor: {state: {locomotion: 'on_foot'}, vitals: {health: g(80), oxygen: g(70), thirst: g(60), hunger: g(50)}}}), false, 'healthy actor not critical');
+    assertEquals(hasCriticalTelemetry({vehicle: null, actor: {state: {locomotion: 'on_foot'}, vitals: {health: g(80), oxygen: g(12), thirst: g(60), hunger: g(50)}}}), true, 'low oxygen triggers alert');
 });
 
 test('starcitizen: hpack encodes never-indexed auth and decodes raw + Huffman headers', () => {

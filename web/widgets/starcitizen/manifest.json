@@ -40,10 +40,10 @@
     {
       "key": "blockedActions",
       "label": "Blocked Actions",
-      "description": "Comma-separated action IDs or button labels to hide (e.g. EJECT, DESTRUCT, v_lights)",
+      "description": "Comma-separated action IDs, labels, or globs (*, ?) to hide (e.g. WEAPON PIP *, HEADTRACK *, v_lights)",
       "type": "string",
       "maxLength": 256,
-      "default": ""
+      "default": "WEAPON PIP *, HEADTRACK *"
     }
   ]
 }

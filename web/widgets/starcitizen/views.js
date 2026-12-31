@@ -23,6 +23,8 @@ function faceLayout(count) {
 const pct = v => `${Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 100)}%`;
 const gaugeRatio = g => (g && g.max > 0 ? Math.max(0, Math.min(1, g.current / g.max)) : 0);
 const barClass = r => (r < 0.25 ? 'bad' : r < 0.5 ? 'warn' : 'good');
+const shieldsSuppressed = f => ['ALIGNING', 'TRAVELING', 'COOLDOWN'].includes(f?.vehicle?.quantum?.state) ||
+    f?.actor?.state?.operatorMode === 'quantum' || f?.vehicle?.masterMode?.mode === 'NAV';
 
 export function fmtAlt(m) {
     if (m == null || !Number.isFinite(m)) return 'EVA';
@@ -41,12 +43,12 @@ export function fmtEta(seconds) {
 }
 
 function fmtSpeed(v) { const spd = Number(v) || 0; return Math.abs(spd) >= 10000 ? `${(spd / 1000).toFixed(1)}k` : String(Math.round(spd)); }
-export const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const dash = `${RING_ARC.toFixed(1)} ${RING_CIRC.toFixed(1)}`;
-const gaugeMarkup = (key, label) => `<div class="sc-g good" data-g="${key}"><div class="sc-dial"><svg viewBox="0 0 64 64" aria-hidden="true">` +
+const gaugeMarkup = (key, label) => `<button type="button" class="sc-g good" data-g="${key}" data-sc-gauge="${key}" disabled><div class="sc-dial"><svg viewBox="0 0 64 64" aria-hidden="true">` +
     `<circle class="sc-track" cx="32" cy="32" r="${RING_R}" stroke-dasharray="${dash}" transform="rotate(135 32 32)"/>` +
     `<circle class="sc-arc" cx="32" cy="32" r="${RING_R}" stroke-dasharray="${dash}" stroke-dashoffset="${RING_ARC.toFixed(1)}" transform="rotate(135 32 32)"/>` +
-    `</svg><span class="val">—</span></div><span class="lbl">${label}</span></div>`;
+    `</svg><span class="val">—</span></div><span class="lbl">${label}</span></button>`;
 const kvMarkup = (key, label) => `<div class="sc-kv"><small>${label}</small><b data-kv="${key}">—</b></div>`;
 const btnMarkup = b => `<button class="sc-btn" data-sc-act="${esc(b.name)}" data-sc-hold="${b.holdable ? '1' : ''}">` +
     `<span>${esc(b.label)}</span>${b.holdable ? '<small class="sc-hold">HOLD</small>' : ''}</button>`;
@@ -60,13 +62,18 @@ function collectRefs(bodyEl, btns) {
     };
 }
 
-function setGauge(g, visible, ratio) {
+function setGauge(g, visible, ratio, allowCritical = true, dismissed = false) {
     if (!g) return false;
     g.row.hidden = !visible;
-    if (!visible) return false;
-    const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
-    const cls = barClass(clamped);
-    g.row.className = `sc-g ${cls}`;
+    if (!visible) { g.row.disabled = true; return false; }
+    if (ratio == null || !Number.isFinite(Number(ratio))) {
+        g.row.className = 'sc-g'; g.row.disabled = true; g.arc.style.strokeDashoffset = RING_ARC.toFixed(2); g.arc.style.opacity = '0'; g.val.textContent = '—'; return false;
+    }
+    const clamped = Math.max(0, Math.min(1, Number(ratio))), rawCls = barClass(clamped);
+    const cls = !allowCritical && rawCls === 'bad' ? '' : rawCls;
+    const alerting = cls === 'bad' && !dismissed;
+    g.row.className = cls ? `sc-g ${cls}${alerting ? ' alert' : ''}` : 'sc-g';
+    g.row.disabled = !alerting;
     g.arc.style.strokeDashoffset = (RING_ARC * (1 - clamped)).toFixed(2);
     g.arc.style.opacity = clamped <= 0.001 ? '0' : '1';
     g.val.textContent = pct(clamped);
@@ -74,17 +81,17 @@ function setGauge(g, visible, ratio) {
 }
 
 export function hasCriticalTelemetry(frame) {
-    if (!frame) return false;
-    const isLow = r => Math.max(0, Math.min(1, Number(r) || 0)) < 0.25;
+    if (!frame || (frame.game?.state && frame.game.state !== 'in_game')) return false;
+    const isLow = r => r != null && Number.isFinite(Number(r)) && Math.max(0, Math.min(1, Number(r))) < 0.25;
     if (frame.vehicle) {
-        const v = frame.vehicle, fl = v.flight || {};
-        if (v.shields && isLow(v.shields.level)) return true;
-        if ((v.shields?.faces || []).some(isLow)) return true;
+        const v = frame.vehicle, fl = v.flight || {}, noShldAlert = shieldsSuppressed(frame);
+        if (!noShldAlert && ((v.shields && isLow(v.shields.level)) || (v.shields?.faces || []).some(isLow))) return true;
         if (v.health != null && isLow(v.health)) return true;
-        return isLow(fl.h2Fuel) || (fl.qtFuel != null && isLow(fl.qtFuel)) || Boolean(fl.boost && isLow(fl.boost.reserves));
+        return isLow(fl.h2Fuel) || isLow(fl.qtFuel) || Boolean(fl.boost && isLow(fl.boost.reserves));
     }
+    if (!['on_foot', 'eva'].includes(frame.actor?.state?.locomotion)) return false;
     const vit = frame.actor?.vitals || {};
-    return [vit.health, vit.oxygen, vit.thirst, vit.hunger].some(g => isLow(gaugeRatio(g)));
+    return [vit.health, vit.oxygen, vit.thirst, vit.hunger].some(g => g && g.max > 0 && isLow(gaugeRatio(g)));
 }
 
 export function buildVehicleSkeleton(bodyEl, btns) {
@@ -92,9 +99,9 @@ export function buildVehicleSkeleton(bodyEl, btns) {
       <div class="sc-stats">${kvMarkup('spd', 'SPD')}${kvMarkup('alt', 'ALT')}${kvMarkup('hdg', 'HDG')}${kvMarkup('g', 'G')}</div>
       <div class="sc-qt" hidden><span class="qt-lbl"></span><span class="qt-eta"></span></div>
       <div class="sc-gauges">
-        <div class="sc-g sc-faces-g" hidden><div class="sc-dial"><svg class="sc-faces-svg" viewBox="0 0 64 64" aria-label="Shield faces"></svg></div></div>
-        ${gaugeMarkup('shld', 'SHLD')}
-        ${gaugeMarkup('hull', 'HULL')}${gaugeMarkup('h2', 'H2')}${gaugeMarkup('qt', 'QT')}${gaugeMarkup('bst', 'BST')}
+        <button type="button" class="sc-g sc-faces-g" data-sc-gauge="faces" hidden disabled><div class="sc-dial">
+          <svg class="sc-faces-svg" viewBox="0 0 64 64" aria-label="Shield faces"></svg></div></button>
+        ${gaugeMarkup('shld', 'SHLD')}${gaugeMarkup('hull', 'HULL')}${gaugeMarkup('h2', 'H2')}${gaugeMarkup('qt', 'QT')}${gaugeMarkup('bst', 'BST')}
       </div>
       <div class="sc-alerts" hidden></div>
       <div class="sc-actions">${btns.map(btnMarkup).join('')}</div>`;
@@ -114,7 +121,7 @@ export function buildActorSkeleton(bodyEl, btns) {
     return collectRefs(bodyEl, btns);
 }
 
-export function updateVehicleView(refs, frame, demo) {
+export function updateVehicleView(refs, frame, demo, dismissed = null) {
     const v = frame.vehicle, fl = v.flight || {};
     refs.stats.spd.textContent = fmtSpeed(fl.speed);
     refs.stats.alt.textContent = fmtAlt(fl.altitude ?? fl.radarAlt);
@@ -124,22 +131,22 @@ export function updateVehicleView(refs, frame, demo) {
     const qt = v.quantum, qtActive = Boolean(qt && ['ALIGNING', 'TRAVELING'].includes(qt.state));
     refs.qt.hidden = !qtActive;
     if (qtActive) {
-        refs.qtLbl.textContent = `Quantum ${qt.state} · ${qt.destination || 'Target'}`;
-        refs.qtEta.textContent = qt.etaSec != null ? `ETA ${fmtEta(qt.etaSec)}` : pct(qt.spool);
+        refs.qtLbl.textContent = `Quantum ${qt.state} · ${qt.destination || 'Target'}`; refs.qtEta.textContent = qt.etaSec != null ? `ETA ${fmtEta(qt.etaSec)}` : pct(qt.spool);
     }
 
-    let crit = setGauge(refs.gauges.shld, Boolean(v.shields), v.shields?.level);
-    crit = setGauge(refs.gauges.hull, v.health != null, v.health) || crit;
-    crit = setGauge(refs.gauges.h2, true, fl.h2Fuel) || crit;
-    crit = setGauge(refs.gauges.qt, fl.qtFuel != null, fl.qtFuel) || crit;
-    crit = setGauge(refs.gauges.bst, Boolean(fl.boost), fl.boost?.reserves) || crit;
+    const noShldAlert = shieldsSuppressed(frame), critKeys = [];
+    const chk = (k, vis, r, allow = true) => { if (setGauge(refs.gauges[k], vis, r, allow, Boolean(dismissed?.has(k)))) critKeys.push(k); };
+    chk('shld', Boolean(v.shields), v.shields?.level, !noShldAlert);
+    chk('hull', v.health != null, v.health);
+    chk('h2', true, fl.h2Fuel ?? null);
+    chk('qt', fl.qtFuel != null, fl.qtFuel);
+    chk('bst', Boolean(fl.boost), fl.boost?.reserves);
 
     const faceVals = v.shields?.faces || [];
     refs.facesBox.hidden = faceVals.length === 0;
     if (faceVals.length > 0 && faceVals.length !== refs.facesCount) {
         const {span, centers} = faceLayout(faceVals.length), maxArc = (span / 360) * SHIELD_CIRC;
-        refs.facesCount = faceVals.length;
-        refs.facesMaxArc = maxArc;
+        refs.facesCount = faceVals.length; refs.facesMaxArc = maxArc;
         const tracks = centers.map(c => `<circle class="sc-face-track" cx="32" cy="32" r="${SHIELD_R}" stroke-dasharray="${maxArc.toFixed(2)} ${SHIELD_CIRC.toFixed(2)}" ` +
             `transform="rotate(${c - span / 2} 32 32)"/>`).join('');
         const arcs = centers.map((c, i) => `<circle class="sc-face-arc ok" data-fi="${i}" cx="32" cy="32" r="${SHIELD_R}" stroke-dasharray="${maxArc.toFixed(2)} ${SHIELD_CIRC.toFixed(2)}" ` +
@@ -155,9 +162,11 @@ export function updateVehicleView(refs, frame, demo) {
         arc.style.strokeDasharray = `${st.dash.toFixed(2)} ${SHIELD_CIRC.toFixed(2)}`;
         arc.style.strokeDashoffset = st.offset.toFixed(2);
         arc.style.opacity = st.opacity;
-        arc.setAttribute('class', `sc-face-arc ${st.cls}`);
+        arc.setAttribute('class', `sc-face-arc ${noShldAlert && st.cls === 'bad' ? 'ok' : st.cls}`);
     });
-    refs.facesBox.classList.toggle('bad', faceVals.length > 0 && anyFaceBad);
+    const faceCrit = !noShldAlert && faceVals.length > 0 && anyFaceBad, faceAlert = faceCrit && !dismissed?.has('faces');
+    if (faceCrit) critKeys.push('faces');
+    refs.facesBox.classList.toggle('bad', faceCrit); refs.facesBox.classList.toggle('alert', faceAlert); refs.facesBox.disabled = !faceAlert;
 
     const alerts = v.annunciators || [];
     const alertsSig = alerts.map(a => `${a.id}:${a.label || ''}:${a.level}`).join(',');
@@ -166,24 +175,20 @@ export function updateVehicleView(refs, frame, demo) {
         refs.alerts.hidden = alerts.length === 0;
         refs.alerts.innerHTML = alerts.map(a => `<span class="sc-alert ${a.level === 'major' ? 'major' : 'minor'}">${esc(a.label || ANNUNCIATOR_LABELS[a.id] || a.id)}</span>`).join('');
     }
-    if (!demo) {
-        for (const b of refs.btns)
-            refs.btnEls.get(b.name)?.classList.toggle('active', Boolean(b.isOn?.(frame)));
-    }
-    return Boolean(crit || (faceVals.length > 0 && anyFaceBad));
+    if (!demo) for (const b of refs.btns) refs.btnEls.get(b.name)?.classList.toggle('active', Boolean(b.isOn?.(frame)));
+    return critKeys;
 }
 
-export function updateActorView(refs, frame) {
+export function updateActorView(refs, frame, dismissed = null) {
     const vit = frame.actor?.vitals || {}, env = frame.actor?.env || {};
     refs.stats.ext.textContent = env.extTemp != null ? `${Math.round(env.extTemp)}°` : '—';
     refs.stats.body.textContent = vit.bodyTemp ? `${vit.bodyTemp.current.toFixed(1)}°` : '—';
     refs.stats.bpm.textContent = String(Math.round(vit.heartRate || 0));
     refs.stats.atmo.textContent = env.breathable ? 'OK' : 'EVA';
-    let crit = setGauge(refs.gauges.hp, true, gaugeRatio(vit.health));
-    crit = setGauge(refs.gauges.o2, true, gaugeRatio(vit.oxygen)) || crit;
-    crit = setGauge(refs.gauges.h2o, true, gaugeRatio(vit.thirst)) || crit;
-    crit = setGauge(refs.gauges.food, true, gaugeRatio(vit.hunger)) || crit;
-    return crit;
+    const optRatio = g => (g && g.max > 0 ? gaugeRatio(g) : null), critKeys = [];
+    for (const [k, g] of [['hp', vit.health], ['o2', vit.oxygen], ['h2o', vit.thirst], ['food', vit.hunger]])
+        if (setGauge(refs.gauges[k], true, optRatio(g), true, Boolean(dismissed?.has(k)))) critKeys.push(k);
+    return critKeys;
 }
 
 export function renderAllActionsDrawer(drawerEl, grouped, activeCategory = 'all') {

@@ -46,7 +46,9 @@
 }
 
 [data-widget="starcitizen"] .sc-gauges { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-evenly; gap: .3rem .4rem; flex: none; }
-[data-widget="starcitizen"] .sc-g { display: flex; flex-direction: column; align-items: center; gap: .06rem; min-width: 3.1rem; }
+[data-widget="starcitizen"] .sc-g { display: flex; flex-direction: column; align-items: center; gap: .06rem; min-width: 3.1rem; background: none; border: 0; padding: 0; font: inherit; color: inherit; opacity: 1; }
+[data-widget="starcitizen"] .sc-g:disabled { opacity: 1; color: inherit; cursor: default; }
+[data-widget="starcitizen"] .sc-g.alert { cursor: pointer; }
 [data-widget="starcitizen"] .sc-dial { position: relative; width: 3.15rem; height: 3.15rem; display: grid; place-items: center; }
 [data-widget="starcitizen"] .sc-dial svg { width: 100%; height: 100%; overflow: visible; }
 [data-widget="starcitizen"] .sc-track, [data-widget="starcitizen"] .sc-arc { fill: none; stroke-width: 6; stroke-linecap: round; }
@@ -61,17 +63,17 @@
   box-shadow: inset 0 0 28px rgba(255, 68, 68, .36), inset 0 0 8px rgba(255, 107, 107, .45);
   animation: sc-crit-panel 1.35s ease-in-out infinite;
 }
-[data-widget="starcitizen"] .sc-g.bad .sc-dial::before {
+[data-widget="starcitizen"] .sc-g.alert .sc-dial::before {
   content: ''; position: absolute; inset: -.35rem; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, rgba(255, 78, 78, .45) 0%, rgba(255, 78, 78, 0) 70%);
   animation: sc-crit-dial 1.35s ease-in-out infinite;
 }
-[data-widget="starcitizen"] .sc-g.bad .sc-dial svg { position: relative; z-index: 1; filter: drop-shadow(0 0 5px rgba(255, 82, 82, .7)); }
-[data-widget="starcitizen"] .sc-g.bad .val, [data-widget="starcitizen"] .sc-g.bad .lbl { color: var(--bad); z-index: 1; }
+[data-widget="starcitizen"] .sc-g.alert .sc-dial svg { position: relative; z-index: 1; filter: drop-shadow(0 0 5px rgba(255, 82, 82, .7)); }
+[data-widget="starcitizen"] .sc-g.alert .val, [data-widget="starcitizen"] .sc-g.alert .lbl { color: var(--bad); z-index: 1; }
 @keyframes sc-crit-panel { 0%, 100% { opacity: .28; } 50% { opacity: 1; } }
 @keyframes sc-crit-dial { 0%, 100% { opacity: .35; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.14); } }
 @media (prefers-reduced-motion: reduce) {
-  [data-widget="starcitizen"].is-critical::after, [data-widget="starcitizen"] .sc-g.bad .sc-dial::before { animation: none; opacity: .85; }
+  [data-widget="starcitizen"].is-critical::after, [data-widget="starcitizen"] .sc-g.alert .sc-dial::before { animation: none; opacity: .85; }
 }
 [data-widget="starcitizen"] .sc-dial .val { position: absolute; font-size: .64rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
 [data-widget="starcitizen"] .sc-g .lbl { font-size: .5rem; font-weight: 700; letter-spacing: .08em; color: var(--dim); margin-top: -.45rem; }

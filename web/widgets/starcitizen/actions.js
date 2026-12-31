@@ -86,84 +86,110 @@ const MODE_MATCHERS = {
     turret: /turret|target|weapon|gyro|recenter/i,
     scanning: /scan|ping|radar|target/i,
     mining: /mining|laser|fract|extract|consumable/i,
-    salvage: /salvage|gimbal|fracture|disintegrat|head/i,
+    salvage: /salvage|gimbal|fracture|disintegrat|salvage_head|\bheads?\b/i,
     refuel: /refuel|dock|fuel|port|hatch/i,
-    eva: /eva|magboot|helmet|light|visor|suit|oxygen|mobi|inv/i,
-    on_foot: /foot|actor|helmet|light|visor|mobi|map|inv|med|consumable|pit/i,
+    eva: /\b(?:eva|magboot|helmet|flashlight|visor|suit|oxygen)\b/i,
+    on_foot: /\b(?:on_?foot|player|actor|helmet|flashlight|visor|mobiglas|inventory|medpen|oxypen)\b/i,
 };
+const SHIP_CAT_RE = /flight|ship|vehicle|cockpit|mining|salvage|turret|missile|quantum/i;
+const FLIGHT_EXCLUDE_RE = /mining|salvage|fractur|disintegrat|consumable/i;
+const ON_OFF_RE = /(?:_(?:set_)?(?:on|off|enable|disable)|(?<=[a-z])(?:On|Off))$/i;
+const TOKEN_MAP = {amplification: 'AMP', advanced: 'ADV', vehicle: '', countermeasure: 'CM', stabilizer: 'STAB', disintegrate: 'DISINT', consumable: 'MOD'};
 
 export function humanizeActionName(name) {
-    const clean = String(name || '')
-        .replace(/^(?:v|pc|toggle|ifcs|weapon)_+/i, '')
-        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-        .replace(/_+/g, ' ')
-        .replace(/\b(?:toggle|mode|all|use|invoke|cycle)\b/gi, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .toUpperCase();
-    return (clean || String(name || '').toUpperCase()).slice(0, 18);
+    const clean = String(name || '').replace(/^(?:v|pc|toggle|ifcs|weapon)_+/i, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_+/g, ' ')
+        .replace(/\b(?:toggle|mode|all|use|invoke|cycle|set)\b/gi, '')
+        .replace(/\b(?:amplification|advanced|vehicle|countermeasure|stabilizer|disintegrate|consumable)\b/gi, w => TOKEN_MAP[w.toLowerCase()])
+        .replace(/\s+/g, ' ').trim().toUpperCase();
+    return (clean || String(name || '').toUpperCase()).slice(0, 20);
+}
+
+const baseActionKey = name => String(name || '').replace(ON_OFF_RE, '').toLowerCase()
+    .replace(/(?:^|_)(?:toggle|set)(?=_|$)/g, '').replace(/_+/g, '_').replace(/^_|_$/g, '');
+
+export function normalizeCatalog(catalog = []) {
+    if (!Array.isArray(catalog) || catalog.length === 0) return [];
+    const byName = new Map();
+    for (const entry of catalog) { if (entry?.name && !byName.has(entry.name.toLowerCase())) byName.set(entry.name.toLowerCase(), entry); }
+    const entries = Array.from(byName.values());
+    const toggleBases = new Set(entries.filter(e => !ON_OFF_RE.test(e.name)).map(e => baseActionKey(e.name)));
+    const kept = entries.filter(e => !(ON_OFF_RE.test(e.name) && toggleBases.has(baseActionKey(e.name))));
+    const rank = e => (KNOWN_ACTIONS[e.name] ? 0 : 2) + (ON_OFF_RE.test(e.name) ? 1 : 0);
+    const byLabel = new Map();
+    for (const entry of kept) {
+        const lbl = toButton(entry).label.toLowerCase(), prev = byLabel.get(lbl);
+        if (!prev || rank(entry) < rank(prev) || (rank(entry) === rank(prev) && entry.name.length < prev.name.length)) byLabel.set(lbl, entry);
+    }
+    return Array.from(byLabel.values());
 }
 
 export function humanizeCategory(category) {
     const raw = String(category || '').trim();
-    if (!raw) return 'General';
-    return raw.replace(/_+/g, ' ').replace(/\b[a-z]/g, ch => ch.toUpperCase()).slice(0, 24);
+    return raw ? raw.replace(/_+/g, ' ').replace(/\b[a-z]/g, ch => ch.toUpperCase()).slice(0, 24) : 'General';
 }
 
 const toButton = entry => {
     const meta = KNOWN_ACTIONS[entry.name];
-    return {
-        name: entry.name,
-        label: meta?.label || humanizeActionName(entry.name),
-        isOn: meta?.isOn || (() => false),
-        holdable: Boolean(entry.holdable),
-        category: entry.category || '',
-    };
+    return {name: entry.name, label: meta?.label || humanizeActionName(entry.name), isOn: meta?.isOn || (() => false), holdable: Boolean(entry.holdable), category: entry.category || ''};
 };
 
+const MAX_BLOCKED_PATTERNS = 64;
+const compileGlob = pattern => new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*').replace(/\?/g, '.')}$`, 'i');
+
 export function parseBlockedActions(raw) {
-    if (typeof raw !== 'string' || !raw.trim())
-        return new Set();
-    return new Set(raw.split(/[,;\n]+/).map(s => s.trim().toLowerCase()).filter(Boolean));
+    const exact = new Set(), globs = [];
+    if (typeof raw !== 'string' || !raw.trim()) return {exact, globs};
+    for (const item of raw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).slice(0, MAX_BLOCKED_PATTERNS))
+        /[*?]/.test(item) ? globs.push(compileGlob(item)) : exact.add(item.toLowerCase());
+    return {exact, globs};
 }
 
 export function isActionBlocked(btn, blocked) {
-    if (!blocked || blocked.size === 0 || !btn)
-        return false;
-    return blocked.has(String(btn.name || '').toLowerCase()) || blocked.has(String(btn.label || '').toLowerCase());
+    if (!btn || !blocked || (!blocked.exact?.size && !blocked.globs?.length)) return false;
+    const name = String(btn.name || ''), label = String(btn.label || '');
+    if (blocked.exact.has(name.toLowerCase()) || blocked.exact.has(label.toLowerCase())) return true;
+    return blocked.globs.some(re => re.test(name) || re.test(label));
 }
 
 export function resolveModeButtons(mode, catalog = [], blocked = null) {
     const preset = MODE_PRESETS[mode] || MODE_PRESETS.flight;
     const allow = b => !isActionBlocked(b, blocked);
-    if (!Array.isArray(catalog) || catalog.length === 0)
-        return preset.map(name => toButton({name, category: '', holdable: false})).filter(allow);
-    const byName = new Map(catalog.filter(a => a && a.name).map(a => [a.name, a]));
-    const picked = [];
-    const seen = new Set();
+    const dedupeLabels = list => {
+        const seenLbl = new Set();
+        return list.filter(b => {
+            const k = b.label.toLowerCase();
+            if (seenLbl.has(k)) return false;
+            seenLbl.add(k); return true;
+        });
+    };
+    const norm = normalizeCatalog(catalog);
+    if (norm.length === 0)
+        return dedupeLabels(preset.map(name => toButton({name, category: '', holdable: false})).filter(allow));
+    const byName = new Map(norm.map(a => [a.name, a]));
+    const picked = [], seen = new Set();
     for (const name of preset) {
         const entry = byName.get(name);
         if (entry && !seen.has(name)) { seen.add(name); picked.push(toButton(entry)); }
     }
     const matcher = MODE_MATCHERS[mode];
+    const isActor = mode === 'on_foot' || mode === 'eva';
     if (matcher) {
         for (const entry of byName.values()) {
             if (seen.has(entry.name)) continue;
+            if (isActor && (entry.name.startsWith('v_') || SHIP_CAT_RE.test(entry.category || ''))) continue;
+            if (mode === 'flight' && (FLIGHT_EXCLUDE_RE.test(entry.category || '') || FLIGHT_EXCLUDE_RE.test(entry.name))) continue;
             if (matcher.test(entry.category || '') || matcher.test(entry.name)) {
-                seen.add(entry.name);
-                picked.push(toButton(entry));
+                seen.add(entry.name); picked.push(toButton(entry));
             }
         }
     }
     const base = picked.length ? picked : preset.map(name => toButton({name, category: '', holdable: false}));
-    return base.filter(allow);
+    return dedupeLabels(base.filter(allow));
 }
 
 export function groupActionCatalog(catalog = [], blocked = null) {
-    const groups = new Map();
-    const all = [];
-    for (const entry of catalog) {
-        if (!entry || !entry.name) continue;
+    const groups = new Map(), all = [];
+    for (const entry of normalizeCatalog(catalog)) {
         const btn = toButton(entry);
         if (isActionBlocked(btn, blocked)) continue;
         all.push(btn);

@@ -44,16 +44,11 @@ export async function mount(el, ctx) {
     ]);
     if (ctx.signal?.aborted) return;
 
-    let settings = {...ctx.settings};
-    let scState = {status: 'offline', error: '', frame: null, actionCatalog: []};
-    let demoIdx = 0;
-    let currentViewKey = '';
-    let viewRefs = null;
-    let infoOpen = false;
-    let drawerOpen = false;
-    let activeCat = 'all';
-    let lastDrawerSig = '';
-    const pressStart = new Map();
+    let settings = {...ctx.settings}, scState = {status: 'offline', error: '', frame: null, actionCatalog: []};
+    let demoIdx = 0, currentViewKey = '', viewRefs = null;
+    let infoOpen = false, drawerOpen = false, activeCat = 'all', lastDrawerSig = '';
+    const pressStart = new Map(), dismissedAlerts = new Set(), flashTimers = new Map();
+    let blocked = parseBlockedActions(settings.blockedActions), btnsCache = {key: '', list: []};
 
     el.innerHTML = `
       <div class="sc-head">
@@ -69,17 +64,17 @@ export async function mount(el, ctx) {
       <div class="sc-body"></div>
       <section class="sc-drawer" hidden></section>`;
 
-    const ctxEl = el.querySelector('.sc-ctx');
-    const shipEl = el.querySelector('.sc-ship');
-    const csEl = el.querySelector('.sc-cs');
-    const armEl = el.querySelector('.sc-arm');
-    const allBtn = el.querySelector('.sc-all-btn');
-    const statusEl = el.querySelector('.sc-status');
-    const bodyEl = el.querySelector('.sc-body');
-    const drawerEl = el.querySelector('.sc-drawer');
+    const q = s => el.querySelector(s);
+    const ctxEl = q('.sc-ctx'), shipEl = q('.sc-ship'), csEl = q('.sc-cs'), armEl = q('.sc-arm');
+    const allBtn = q('.sc-all-btn'), statusEl = q('.sc-status'), bodyEl = q('.sc-body'), drawerEl = q('.sc-drawer');
 
     const getCatalog = () => (settings.demoMode ? DEMO_ACTION_CATALOG : (scState.actionCatalog || []));
-    const getBlocked = () => parseBlockedActions(settings.blockedActions);
+    const getModeBtns = (mode, catalog) => {
+        const key = `${mode}|${settings.blockedActions || ''}`;
+        if (btnsCache.key === key && btnsCache.catalog === catalog) return btnsCache.list;
+        const list = resolveModeButtons(mode, catalog, blocked);
+        btnsCache = {key, catalog, list}; return list;
+    };
     const syncDrawer = () => {
         drawerEl.hidden = !drawerOpen;
         if (!drawerOpen) { lastDrawerSig = ''; return; }
@@ -87,7 +82,7 @@ export async function mount(el, ctx) {
         const sig = `${activeCat}|${blockedRaw}|${catalog.map(a => a.name).join(',')}`;
         if (sig === lastDrawerSig) return;
         lastDrawerSig = sig;
-        views.renderAllActionsDrawer(drawerEl, groupActionCatalog(catalog, getBlocked()), activeCat);
+        views.renderAllActionsDrawer(drawerEl, groupActionCatalog(catalog, blocked), activeCat);
     };
 
     const render = () => {
@@ -110,6 +105,7 @@ export async function mount(el, ctx) {
         if (!ready) {
             el.classList.add('is-standby');
             el.classList.remove('is-critical');
+            dismissedAlerts.clear();
             drawerOpen = false;
             syncDrawer();
             const viewKey = `standby:${status}`;
@@ -136,8 +132,7 @@ export async function mount(el, ctx) {
 
         el.classList.remove('is-standby');
         infoOpen = false;
-        const mode = resolveMode(frame);
-        const btns = resolveModeButtons(mode, getCatalog(), getBlocked());
+        const mode = resolveMode(frame), btns = getModeBtns(mode, getCatalog());
         const viewKey = `${frame.vehicle ? 'v' : 'a'}:${mode}:${btns.map(b => b.name).join(',')}`;
         if (viewKey !== currentViewKey) {
             currentViewKey = viewKey;
@@ -147,8 +142,12 @@ export async function mount(el, ctx) {
                     viewRefs.btnEls.get(b.name)?.classList.toggle('active', Boolean(b.isOn?.(frame)));
             }
         }
-        const critical = frame.vehicle ? views.updateVehicleView(viewRefs, frame, demo) : views.updateActorView(viewRefs, frame);
-        el.classList.toggle('is-critical', Boolean(critical));
+        const isStandby = mode === 'standby' || Boolean(frame.game?.state && frame.game.state !== 'in_game');
+        if (isStandby) dismissedAlerts.clear();
+        const critKeys = frame.vehicle ? views.updateVehicleView(viewRefs, frame, demo, dismissedAlerts) : views.updateActorView(viewRefs, frame, dismissedAlerts);
+        const critSet = new Set(critKeys);
+        for (const k of dismissedAlerts) if (!critSet.has(k)) dismissedAlerts.delete(k);
+        el.classList.toggle('is-critical', !isStandby && critKeys.some(k => !dismissedAlerts.has(k)));
         syncDrawer();
     };
 
@@ -175,6 +174,8 @@ export async function mount(el, ctx) {
             render();
             return;
         }
+        const gaugeBtn = ev.target.closest('button[data-sc-gauge]');
+        if (gaugeBtn && gaugeBtn.classList.contains('alert')) { dismissedAlerts.add(gaugeBtn.dataset.scGauge); render(); return; }
         const btn = ev.target.closest('button[data-sc-act]');
         if (!btn) return;
         const action = btn.dataset.scAct;
@@ -190,9 +191,14 @@ export async function mount(el, ctx) {
     const offRes = ctx.bus.on('sc_action_result', msg => {
         const nodes = el.querySelectorAll(`button[data-sc-act="${CSS.escape(msg?.action || '')}"]`);
         const cls = msg?.ok ? 'flash-ok' : 'flash-err';
-        for (const btn of nodes) { btn.classList.add(cls); setTimeout(() => btn.classList.remove(cls), 350); }
+        for (const btn of nodes) {
+            const prev = flashTimers.get(btn);
+            if (prev) clearTimeout(prev);
+            btn.classList.remove('flash-ok', 'flash-err'); btn.classList.add(cls);
+            flashTimers.set(btn, setTimeout(() => { btn.classList.remove(cls); flashTimers.delete(btn); }, 350));
+        }
     });
-    ctx.onSettings(next => { settings = {...next}; render(); });
+    ctx.onSettings(next => { settings = {...next}; blocked = parseBlockedActions(settings.blockedActions); btnsCache = {key: '', list: []}; render(); });
     render();
-    return () => { offSc(); offRes(); };
+    return () => { offSc(); offRes(); for (const id of flashTimers.values()) clearTimeout(id); flashTimers.clear(); };
 }
