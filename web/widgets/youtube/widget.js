@@ -9,6 +9,17 @@ const SVG_YT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentCol
 const SVG_REFRESH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" ' +
     'stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+const SVG_CHECK_BADGE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" ' +
+    'stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg>';
+const SVG_WL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" ' +
+    'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const SVG_WL_SAVED = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" ' +
+    'stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M21 12a9 9 0 1 1-3.2-6.9"/><path d="m9 12 2.2 2.2L16 9.4"/></svg>';
+const SVG_MARK_WATCHED = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" ' +
+    'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.4 2.4 4.8-5"/></svg>';
 
 function mk(tag, cls, text) {
     const node = document.createElement(tag);
@@ -18,7 +29,7 @@ function mk(tag, cls, text) {
 }
 
 function buildCard(item, isOpening) {
-    const card = mk('div', `yt-card${isOpening ? ' opening' : ''}`);
+    const card = mk('div', `yt-card${isOpening ? ' opening' : ''}${item.watched ? ' watched' : ''}`);
     const main = mk('button', 'yt-card-main');
     main.dataset.a = 'open';
     main.dataset.id = item.id;
@@ -30,6 +41,18 @@ function buildCard(item, isOpening) {
     img.loading = 'lazy';
     img.addEventListener('error', () => { img.remove(); thumbWrap.classList.add('empty'); }, {once: true});
     thumbWrap.appendChild(img);
+    if (item.watched) {
+        const flag = mk('span', 'yt-watched-flag');
+        flag.setAttribute('aria-label', 'Watched');
+        flag.innerHTML = SVG_CHECK_BADGE;
+        thumbWrap.appendChild(flag);
+    } else if (item.watchedPercent > 0) {
+        const prog = mk('span', 'yt-prog');
+        const fill = mk('i');
+        fill.style.width = `${Math.min(100, Math.max(0, Number(item.watchedPercent) || 0))}%`;
+        prog.appendChild(fill);
+        thumbWrap.appendChild(prog);
+    }
     if (item.live)
         thumbWrap.appendChild(mk('span', 'yt-dur live', 'LIVE'));
     else if (item.duration)
@@ -42,7 +65,21 @@ function buildCard(item, isOpening) {
     if (item.meta) meta.appendChild(mk('time', '', item.meta));
     info.appendChild(meta);
     main.append(thumbWrap, info);
-    card.appendChild(main);
+
+    const actions = mk('div', 'yt-actions');
+    const wlBtn = mk('button', `yt-act${item.inWatchLater ? ' active-wl' : ''}`);
+    wlBtn.dataset.a = 'wl';
+    wlBtn.dataset.id = item.id;
+    wlBtn.setAttribute('aria-label', item.inWatchLater ? 'Remove from Watch Later' : 'Add to Watch Later');
+    wlBtn.innerHTML = item.inWatchLater ? SVG_WL_SAVED : SVG_WL;
+    const watchBtn = mk('button', `yt-act${item.watched ? ' active-watched' : ''}`);
+    watchBtn.dataset.a = 'watched';
+    watchBtn.dataset.id = item.id;
+    watchBtn.setAttribute('aria-label', item.watched ? 'Mark as unwatched' : 'Mark as watched');
+    watchBtn.innerHTML = SVG_MARK_WATCHED;
+    actions.append(wlBtn, watchBtn);
+
+    card.append(main, actions);
     return card;
 }
 
@@ -141,6 +178,10 @@ export function mount(el, {bus, signal}) {
                 infoOpen = false;
                 bus.send({t: 'youtube_feed', feed: f});
             }
+        } else if (a === 'wl' && id && VIDEO_ID_RE.test(id)) {
+            bus.send({t: 'youtube_action', action: 'watch_later', videoId: id});
+        } else if (a === 'watched' && id && VIDEO_ID_RE.test(id)) {
+            bus.send({t: 'youtube_action', action: 'watched', videoId: id});
         } else if (a === 'signin') {
             bus.send({t: 'youtube_signin'});
         } else if (a === 'refresh') {

@@ -17,12 +17,16 @@
 [data-widget="youtube"] .yt-info-box { margin-top: .2rem; padding: .5rem .7rem; border-radius: .55rem; border: 1px solid var(--line); background: rgba(8, 10, 15, .82); max-width: 92%; font-size: .68rem; color: var(--dim); line-height: 1.4; }
 
 [data-widget="youtube"] .yt-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .45rem; padding-right: .1rem; }
-[data-widget="youtube"] .yt-card { display: flex; align-items: stretch; border-radius: .7rem; background: var(--panel-2); border: 1px solid transparent; overflow: hidden; flex: none; transition: border-color .15s; }
+[data-widget="youtube"] .yt-card { display: flex; align-items: center; border-radius: .7rem; background: var(--panel-2); border: 1px solid transparent; overflow: hidden; flex: none; transition: border-color .15s; }
 [data-widget="youtube"] .yt-card.opening { border-color: var(--yt); }
-[data-widget="youtube"] .yt-card-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; padding: .38rem .48rem; text-align: left; }
+[data-widget="youtube"] .yt-card.watched .yt-thumb img { opacity: .52; filter: saturate(.65); }
+[data-widget="youtube"] .yt-card-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; padding: .38rem .35rem .38rem .48rem; text-align: left; }
 [data-widget="youtube"] .yt-thumb { width: 5.4rem; aspect-ratio: 16 / 9; border-radius: .42rem; background: #0b0e16; flex: none; overflow: hidden; position: relative; }
 [data-widget="youtube"] .yt-thumb.empty::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: .95rem; }
 [data-widget="youtube"] .yt-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+[data-widget="youtube"] .yt-watched-flag { position: absolute; left: 28.125%; top: 50%; transform: translate(-50%, -50%); width: 1.9rem; height: 1.9rem; border-radius: 50%; background: rgba(58, 63, 74, .92); border: 1.5px solid rgba(255, 255, 255, .24); color: #22c55e; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .55); pointer-events: none; }
+[data-widget="youtube"] .yt-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .24); pointer-events: none; }
+[data-widget="youtube"] .yt-prog i { display: block; height: 100%; background: var(--yt); }
 [data-widget="youtube"] .yt-dur { position: absolute; right: .2rem; bottom: .2rem; padding: .06rem .26rem; border-radius: .24rem; background: rgba(8, 10, 15, .84); color: #fff; font-size: .5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 [data-widget="youtube"] .yt-dur.live { background: var(--yt); letter-spacing: .04em; }
 [data-widget="youtube"] .yt-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .2rem; }
@@ -30,11 +34,17 @@
 [data-widget="youtube"] .yt-meta { display: flex; align-items: center; gap: .38rem; font-size: .62rem; color: var(--dim); min-width: 0; }
 [data-widget="youtube"] .yt-chan { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-widget="youtube"] .yt-meta time { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
+[data-widget="youtube"] .yt-actions { display: flex; align-items: center; gap: .25rem; padding-right: .38rem; flex: none; }
+[data-widget="youtube"] .yt-act { width: 2.05rem; height: 2.05rem; border-radius: .5rem; background: rgba(255, 255, 255, .05); color: var(--dim); display: grid; place-items: center; flex: none; }
+[data-widget="youtube"] .yt-act.active-wl { color: var(--yt); background: rgba(255, 78, 69, .16); }
+[data-widget="youtube"] .yt-act.active-watched { color: #22c55e; background: rgba(34, 197, 94, .16); }
 [data-widget="youtube"] [hidden] { display: none !important; }
 
 @container widget (max-width: 17rem) {
   [data-widget="youtube"] .yt-thumb { width: 4rem; }
   [data-widget="youtube"] .yt-pill { padding: 0 .45rem; font-size: .6rem; }
+  [data-widget="youtube"] .yt-actions { flex-direction: column; gap: .18rem; padding: .24rem .3rem .24rem 0; }
+  [data-widget="youtube"] .yt-act { width: 1.65rem; height: 1.65rem; }
 }
 @container widget (max-height: 10rem) {
   [data-widget="youtube"] .yt-thumb { width: 4.2rem; }
