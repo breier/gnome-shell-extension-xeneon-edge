@@ -12,8 +12,20 @@ GNOME Shell extension that turns an auxiliary touch display (built for the 2560�
 - Runs in an isolated chromeless Firefox profile on the touch display and hides its window icon from the dock; the top-bar icon toggles it.
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Xeneon Edge Widgets dashboard" width="320">
+  <img src="docs/screenshot-horizontal.png" alt="Xeneon Edge Widgets dashboard" width="720">
 </p>
+
+<details>
+  <summary>More screenshots (Portrait &amp; Preferences)</summary>
+  <p align="center">
+    <img src="docs/screenshot-vertical.png" alt="Portrait dashboard" width="260">
+  </p>
+  <p align="center">
+    <img src="docs/screenshot-settings-general.png" alt="General preferences" width="420">
+    <img src="docs/screenshot-settings-widgets.png" alt="Widgets preferences" width="420">
+    <img src="docs/screenshot-settings-tabs.png" alt="Tabs preferences" width="420">
+  </p>
+</details>
 
 ## Requirements
 GNOME Shell 49–51 on Wayland, Firefox.
@@ -42,7 +54,7 @@ Click the display icon in the top bar and switch **Dashboard Window** on, or ena
 - **Sensors:** pick specific CPU temperature, GPU load, and GPU temperature sensors (for example `edge`, `junction`, or `mem`, or discrete vs integrated GPU) under *Preferences → Widgets → System & Network*. Selections use reboot-stable device IDs and automatically fall back to **Auto** if hardware changes.
 - **Star Citizen MFD:** off by default; enable under *Preferences → Widgets → Star Citizen MFD*. Turn on `server.game.telemetry.enabled = 1` (and optionally `server.game.telemetry.trigger.actions.enabled = 1`) in `LIVE/USER.cfg`, then copy the passphrase from *Options → Comms, FOIP, VR & Head Tracking → Game Telemetry Passphrase* (or pin `server.game.telemetry.passphrase` in `USER.cfg`).
 - **Discord:** off by default; enable under *Preferences → Widgets → Discord*. Shows voice channel activity (active speakers float to the top), self mute/deafen, per-user local mute, live stream viewing, and a chat notifications drawer. Preview with **Demo Mode** or launch Discord with `--remote-debugging-port=9222` (configurable on `127.0.0.1`) and turn Demo Mode off.
-- **YouTube:** off by default; enable under *Preferences → Widgets → YouTube*. Displays your **Subscriptions** (default), **Home**, and **Watch Later** feeds and opens tapped videos in a transient **YouTube** tab. When signed out, tap **Open YouTube** to sign in once inside the Xeneon Edge Firefox profile, then return and tap Refresh.
+- **YouTube:** off by default; enable under *Preferences → Widgets → YouTube*. Displays your **Subscriptions** (default), **Home**, and **Watch Later** feeds with watched/progress badges, a **Watch Later** toggle synced to YouTube, and a **Mark as watched** button (which also removes watched items from Watch Later). Tapping a video opens it in a transient **YouTube** tab. When signed out, tap **Open YouTube** to sign in once inside the Xeneon Edge Firefox profile, then return and tap Refresh.
 
 ## Privacy & Security
 - The embedded HTTP/WebSocket server binds strictly to `127.0.0.1` with `Host`/`Origin` checks, strict CSP (`frame-ancestors 'none'`), and symlink-safe static serving.
