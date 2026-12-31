@@ -1,49 +1,59 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-export function deriveContext(frame) {
-    if (!frame)
-        return 'STANDBY';
-    if (frame.game?.menuOpen)
-        return 'MENU';
+export function resolveMode(frame) {
+    if (!frame) return 'standby';
     if (frame.vehicle) {
         const qt = frame.vehicle.quantum?.state;
-        if (qt === 'ALIGNING' || qt === 'TRAVELING')
-            return 'QUANTUM';
         const op = frame.actor?.state?.operatorMode;
-        if (op === 'mining')
-            return 'MINING';
-        if (op === 'salvage')
-            return 'SALVAGE';
-        if (op === 'scanning')
-            return 'SCANNING';
-        if (frame.turret || op === 'turret')
-            return 'TURRET';
-        const mm = frame.vehicle.masterMode?.mode;
+        if (qt === 'ALIGNING' || qt === 'TRAVELING' || op === 'quantum') return 'quantum';
+        if (op === 'mining') return 'mining';
+        if (op === 'salvage') return 'salvage';
+        if (op === 'scanning') return 'scanning';
+        if (frame.turret || op === 'turret') return 'turret';
+        if (op === 'missile') return 'missile';
+        if (op === 'combat') return 'combat';
+        if (op === 'refuel') return 'refuel';
+        return 'flight';
+    }
+    if (frame.actor?.state?.locomotion === 'eva') return 'eva';
+    if (frame.actor?.state?.locomotion === 'on_foot') return 'on_foot';
+    return 'standby';
+}
+
+export function deriveContext(frame) {
+    if (!frame) return 'STANDBY';
+    if (frame.game?.menuOpen) return 'MENU';
+    const mode = resolveMode(frame);
+    if (mode === 'flight') {
+        const mm = frame.vehicle?.masterMode?.mode;
         return mm ? `FLIGHT · ${mm}` : 'FLIGHT';
     }
-    if (frame.actor?.state?.locomotion === 'eva')
-        return 'EVA';
-    if (frame.actor?.state?.locomotion === 'on_foot')
-        return 'ON FOOT';
-    return 'STANDBY';
+    if (mode === 'on_foot') return 'ON FOOT';
+    return mode.toUpperCase();
 }
 
 const STATUS_LABELS = {demo: 'DEMO ↻', connected: 'LIVE', auth_error: 'AUTH', no_passphrase: 'KEY', connecting: 'SYNC'};
+const HOLD_THRESHOLD_MS = 300;
+const MAX_HOLD_MS = 5000;
 
 export async function mount(el, ctx) {
     const rev = new URL(import.meta.url).search;
-    const [{DEMO_FRAMES}, {buildActorSkeleton, buildVehicleSkeleton, updateActorView, updateVehicleView}] = await Promise.all([
+    const [{groupActionCatalog, parseBlockedActions, resolveModeButtons}, {DEMO_ACTION_CATALOG, DEMO_FRAMES}, views] = await Promise.all([
+        import(`./actions.js${rev}`),
         import(`./data.js${rev}`),
         import(`./views.js${rev}`),
     ]);
-    if (ctx.signal?.aborted)
-        return;
+    if (ctx.signal?.aborted) return;
 
     let settings = {...ctx.settings};
-    let scState = {status: 'offline', error: '', frame: null};
+    let scState = {status: 'offline', error: '', frame: null, actionCatalog: []};
     let demoIdx = 0;
     let currentViewKey = '';
     let viewRefs = null;
     let infoOpen = false;
+    let drawerOpen = false;
+    let activeCat = 'all';
+    let lastDrawerSig = '';
+    const pressStart = new Map();
 
     el.innerHTML = `
       <div class="sc-head">
@@ -51,43 +61,59 @@ export async function mount(el, ctx) {
         <span class="sc-ship"></span>
         <div class="sc-badges">
           <span class="sc-pill bad sc-cs" hidden></span>
-          <span class="sc-pill ok sc-arm" hidden>ARM</span>
+          <span class="sc-pill ok sc-arm" hidden>Armistice</span>
+          <button class="sc-pill sc-all-btn" data-sc-drawer hidden>Actions</button>
           <button class="sc-pill sc-status" data-sc-demo></button>
         </div>
       </div>
-      <div class="sc-body"></div>`;
+      <div class="sc-body"></div>
+      <section class="sc-drawer" hidden></section>`;
 
     const ctxEl = el.querySelector('.sc-ctx');
     const shipEl = el.querySelector('.sc-ship');
     const csEl = el.querySelector('.sc-cs');
     const armEl = el.querySelector('.sc-arm');
+    const allBtn = el.querySelector('.sc-all-btn');
     const statusEl = el.querySelector('.sc-status');
     const bodyEl = el.querySelector('.sc-body');
+    const drawerEl = el.querySelector('.sc-drawer');
+
+    const getCatalog = () => (settings.demoMode ? DEMO_ACTION_CATALOG : (scState.actionCatalog || []));
+    const getBlocked = () => parseBlockedActions(settings.blockedActions);
+    const syncDrawer = () => {
+        drawerEl.hidden = !drawerOpen;
+        if (!drawerOpen) { lastDrawerSig = ''; return; }
+        const catalog = getCatalog(), blockedRaw = settings.blockedActions || '';
+        const sig = `${activeCat}|${blockedRaw}|${catalog.map(a => a.name).join(',')}`;
+        if (sig === lastDrawerSig) return;
+        lastDrawerSig = sig;
+        views.renderAllActionsDrawer(drawerEl, groupActionCatalog(catalog, getBlocked()), activeCat);
+    };
 
     const render = () => {
         const demo = Boolean(settings.demoMode);
         const frame = demo ? DEMO_FRAMES[demoIdx] : scState.frame;
-        const ctxLabel = deriveContext(frame);
         const status = demo ? 'demo' : scState.status;
         const pillCls = status === 'connected' ? 'ok' : status === 'demo' || status === 'connecting' ? 'warn' : status === 'auth_error' ? 'bad' : '';
         const cs = frame?.actor?.state?.crimeStat || 0;
+        const ready = Boolean(frame && (demo || status === 'connected'));
 
-        ctxEl.textContent = ctxLabel;
+        ctxEl.textContent = deriveContext(frame);
         shipEl.textContent = frame?.vehicle?.name || frame?.actor?.state?.location || '';
         csEl.hidden = cs <= 0;
         csEl.textContent = `CS ${cs}`;
         armEl.hidden = !frame?.actor?.state?.armistice;
+        allBtn.hidden = !ready;
         statusEl.className = `sc-pill sc-status ${pillCls}`;
         statusEl.textContent = STATUS_LABELS[status] ?? 'OFF';
 
-        if (!frame || (!demo && status !== 'connected')) {
+        if (!ready) {
             el.classList.add('is-standby');
+            el.classList.remove('is-critical');
+            drawerOpen = false;
+            syncDrawer();
             const viewKey = `standby:${status}`;
-            const title = status === 'no_passphrase'
-                ? 'Passphrase required'
-                : status === 'auth_error'
-                    ? 'Passphrase rejected'
-                    : 'Waiting for Star Citizen';
+            const title = status === 'no_passphrase' ? 'Passphrase required' : status === 'auth_error' ? 'Passphrase rejected' : 'Waiting for Star Citizen';
             const detail = status === 'no_passphrase'
                 ? 'Copy it from Options → Comms into Preferences → Widgets.'
                 : status === 'auth_error'
@@ -96,40 +122,41 @@ export async function mount(el, ctx) {
             if (viewKey !== currentViewKey) {
                 currentViewKey = viewKey;
                 viewRefs = null;
-                bodyEl.innerHTML = `
-                  <div class="sc-standby">
-                    <strong class="sc-sb-title"></strong>
-                    <button class="sc-info-toggle" data-sc-info></button>
-                    <div class="sc-info-box" hidden><span class="sc-sb-detail"></span><code class="sc-sb-addr"></code></div>
-                  </div>`;
+                bodyEl.innerHTML = `<div class="sc-standby"><strong class="sc-sb-title"></strong>` +
+                    `<button class="sc-info-toggle" data-sc-info></button>` +
+                    `<div class="sc-info-box" hidden><span class="sc-sb-detail"></span><code class="sc-sb-addr"></code></div></div>`;
             }
             bodyEl.querySelector('.sc-sb-title').textContent = title;
             bodyEl.querySelector('.sc-sb-detail').textContent = detail;
             bodyEl.querySelector('.sc-sb-addr').textContent = `127.0.0.1:${settings.port || 2942}`;
-            const infoBtn = bodyEl.querySelector('[data-sc-info]');
-            infoBtn.textContent = infoOpen ? 'Details ▾' : 'Details ▸';
+            bodyEl.querySelector('[data-sc-info]').textContent = infoOpen ? 'Details ▾' : 'Details ▸';
             bodyEl.querySelector('.sc-info-box').hidden = !infoOpen;
             return;
         }
 
         el.classList.remove('is-standby');
         infoOpen = false;
-
-        const mode = frame.vehicle ? (frame.actor?.state?.operatorMode === 'mining' ? 'mining' : frame.actor?.state?.operatorMode === 'salvage' ? 'salvage' : 'flight') : 'actor';
-        const viewKey = frame.vehicle ? `vehicle:${mode}` : 'actor';
+        const mode = resolveMode(frame);
+        const btns = resolveModeButtons(mode, getCatalog(), getBlocked());
+        const viewKey = `${frame.vehicle ? 'v' : 'a'}:${mode}:${btns.map(b => b.name).join(',')}`;
         if (viewKey !== currentViewKey) {
             currentViewKey = viewKey;
-            viewRefs = frame.vehicle ? buildVehicleSkeleton(bodyEl, mode) : buildActorSkeleton(bodyEl);
+            viewRefs = frame.vehicle ? views.buildVehicleSkeleton(bodyEl, btns) : views.buildActorSkeleton(bodyEl, btns);
             if (demo && frame.vehicle) {
-                for (const [, act, isOn] of viewRefs.btns)
-                    viewRefs.btnEls.get(act)?.classList.toggle('active', Boolean(isOn(frame)));
+                for (const b of viewRefs.btns)
+                    viewRefs.btnEls.get(b.name)?.classList.toggle('active', Boolean(b.isOn?.(frame)));
             }
         }
-        if (frame.vehicle)
-            updateVehicleView(viewRefs, frame, demo);
-        else
-            updateActorView(viewRefs, frame);
+        const critical = frame.vehicle ? views.updateVehicleView(viewRefs, frame, demo) : views.updateActorView(viewRefs, frame);
+        el.classList.toggle('is-critical', Boolean(critical));
+        syncDrawer();
     };
+
+    el.addEventListener('pointerdown', ev => {
+        const btn = ev.target.closest('button[data-sc-act][data-sc-hold="1"]');
+        if (btn) pressStart.set(btn.dataset.scAct, performance.now());
+    }, {signal: ctx.signal});
+    el.addEventListener('pointercancel', () => pressStart.clear(), {signal: ctx.signal});
 
     el.addEventListener('click', ev => {
         if (ev.target.closest('[data-sc-info]')) {
@@ -140,30 +167,32 @@ export async function mount(el, ctx) {
             if (infoBtn) infoBtn.textContent = infoOpen ? 'Details ▾' : 'Details ▸';
             return;
         }
+        if (ev.target.closest('[data-sc-drawer]')) { drawerOpen = !drawerOpen; syncDrawer(); return; }
+        const catBtn = ev.target.closest('button[data-sc-cat]');
+        if (catBtn) { activeCat = catBtn.dataset.scCat; syncDrawer(); return; }
         if (ev.target.closest('[data-sc-demo]') && settings.demoMode) {
             demoIdx = (demoIdx + 1) % DEMO_FRAMES.length;
             render();
             return;
         }
         const btn = ev.target.closest('button[data-sc-act]');
-        if (!btn)
-            return;
-        if (settings.demoMode) {
-            btn.classList.toggle('active');
-            return;
-        }
-        ctx.bus.send({t: 'sc_action', action: btn.dataset.scAct});
+        if (!btn) return;
+        const action = btn.dataset.scAct;
+        const started = pressStart.get(action);
+        pressStart.delete(action);
+        const rawHeld = started && btn.dataset.scHold === '1' ? performance.now() - started : 0;
+        const held = rawHeld > MAX_HOLD_MS * 2 ? 0 : rawHeld;
+        if (settings.demoMode) { btn.classList.toggle('active'); return; }
+        ctx.bus.send({t: 'sc_action', action, holdMs: held >= HOLD_THRESHOLD_MS ? Math.min(MAX_HOLD_MS, Math.round(held)) : 0});
     }, {signal: ctx.signal});
 
-    ctx.bus.on('starcitizen', msg => { if (msg?.sc) { scState = msg.sc; render(); } });
-    ctx.bus.on('sc_action_result', msg => {
-        const btn = viewRefs?.btnEls?.get(msg?.action);
-        if (!btn)
-            return;
-        const cls = msg.ok ? 'flash-ok' : 'flash-err';
-        btn.classList.add(cls);
-        setTimeout(() => btn.classList.remove(cls), 350);
+    const offSc = ctx.bus.on('starcitizen', msg => { if (msg?.sc) { scState = msg.sc; render(); } });
+    const offRes = ctx.bus.on('sc_action_result', msg => {
+        const nodes = el.querySelectorAll(`button[data-sc-act="${CSS.escape(msg?.action || '')}"]`);
+        const cls = msg?.ok ? 'flash-ok' : 'flash-err';
+        for (const btn of nodes) { btn.classList.add(cls); setTimeout(() => btn.classList.remove(cls), 350); }
     });
     ctx.onSettings(next => { settings = {...next}; render(); });
     render();
+    return () => { offSc(); offRes(); };
 }

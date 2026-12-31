@@ -8,7 +8,7 @@
   "style": "style.css",
   "minSize": {"w": 3, "h": 2},
   "defaultLayout": {
-    "landscape": {"x": 18, "y": 0, "w": 6, "h": 8},
+    "landscape": {"x": 17, "y": 0, "w": 7, "h": 8},
     "portrait": {"x": 0, "y": 11, "w": 4, "h": 5}
   },
   "settings": [
@@ -36,6 +36,14 @@
       "description": "Preview MFD gauges and buttons with simulated telemetry data",
       "type": "boolean",
       "default": false
+    },
+    {
+      "key": "blockedActions",
+      "label": "Blocked Actions",
+      "description": "Comma-separated action IDs or button labels to hide (e.g. EJECT, DESTRUCT, v_lights)",
+      "type": "string",
+      "maxLength": 256,
+      "default": ""
     }
   ]
 }

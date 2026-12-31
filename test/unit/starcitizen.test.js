@@ -8,8 +8,9 @@ import {encodeHuffman} from '../../lib/starcitizen/hpackHuffman.js';
 import {WIRE_32BIT, WIRE_64BIT, WIRE_BYTES, WIRE_VARINT, decodeListActionsResponse, decodeTriggerActionResponse, encodeTriggerActionRequest, writeString, writeTag, writeVarint} from '../../lib/starcitizen/protoWire.js';
 import {StarCitizenService} from '../../lib/starcitizen/starCitizenService.js';
 import {decodeTelemetryFrame} from '../../lib/starcitizen/telemetryDecoder.js';
-import {fmtAlt, fmtEta} from '../../web/widgets/starcitizen/views.js';
-import {deriveContext} from '../../web/widgets/starcitizen/widget.js';
+import {groupActionCatalog, humanizeActionName, parseBlockedActions, resolveModeButtons} from '../../web/widgets/starcitizen/actions.js';
+import {faceArcStyle, fmtAlt, fmtEta, hasCriticalTelemetry} from '../../web/widgets/starcitizen/views.js';
+import {deriveContext, resolveMode} from '../../web/widgets/starcitizen/widget.js';
 import {wait} from '../fixtures.js';
 import {assert, assertEquals, test} from '../harness.js';
 
@@ -124,13 +125,48 @@ test('starcitizen: telemetryDecoder decodes Vehicle/Actor/Game frames and derive
     assertEquals(frame.vehicle.name, 'RSI Zeus Mk II', 'vehicle name');
     assertEquals(frame.vehicle.flight.gear, 'deployed', 'gear state');
     assertEquals(frame.vehicle.shields.faces.length, 4, 'packed shield faces');
-    assertEquals(frame.vehicle.annunciators, [{id: 'SHLD', level: 'major'}], 'annunciator decoded');
+    assertEquals(frame.vehicle.annunciators, [{id: 'SHLD', label: 'Shields', level: 'major'}], 'annunciator decoded with full label');
     assertEquals(frame.vehicle.quantum.destination, 'Area18', 'qt destination');
     assertEquals(frame.actor.state.crimeStat, 2, 'crimestat');
     assertEquals(frame.actor.state.location, 'Stanton', 'location');
     assertEquals(deriveContext(frame), 'QUANTUM', 'quantum context');
     assertEquals(deriveContext({...frame, vehicle: {...frame.vehicle, quantum: {state: 'IDLE'}}}), 'FLIGHT · SCM', 'flight context');
     assertEquals(deriveContext({...frame, vehicle: null, actor: {state: {locomotion: 'on_foot'}}}), 'ON FOOT', 'on foot context');
+    assertEquals(deriveContext({...frame, vehicle: null, actor: {state: {locomotion: 'eva'}}}), 'EVA', 'eva context');
+    for (const [op, mode, ctx] of [
+        ['combat', 'combat', 'COMBAT'], ['missile', 'missile', 'MISSILE'], ['turret', 'turret', 'TURRET'],
+        ['scanning', 'scanning', 'SCANNING'], ['mining', 'mining', 'MINING'], ['salvage', 'salvage', 'SALVAGE'],
+        ['refuel', 'refuel', 'REFUEL'], ['quantum', 'quantum', 'QUANTUM'],
+    ]) {
+        const f = {...frame, vehicle: {...frame.vehicle, quantum: {state: 'IDLE'}}, actor: {state: {locomotion: 'seated', operatorMode: op}}};
+        assertEquals(resolveMode(f), mode, `${op} mode`);
+        assertEquals(deriveContext(f), ctx, `${op} context`);
+    }
+    const catalog = [
+        {name: 'v_lights', category: 'flight', holdable: false},
+        {name: 'v_quantum_custom_jump', category: 'quantum', holdable: true},
+        {name: 'v_unlisted_gizmo', category: 'misc', holdable: false},
+    ];
+    assertEquals(humanizeActionName('v_quantum_custom_jump'), 'QUANTUM CUSTOM JUM', 'humanizes and caps unknown action name');
+    const qtBtns = resolveModeButtons('quantum', catalog);
+    assert(qtBtns.some(b => b.name === 'v_quantum_custom_jump' && b.holdable), 'extra catalog action included in matching mode');
+    const grouped = groupActionCatalog(catalog);
+    assertEquals(grouped.all.length, 3, 'all-actions catalog keeps every triggerable action');
+    assert(grouped.all.some(b => b.name === 'v_unlisted_gizmo'), 'unlisted action surfaced in all-actions catalog');
+
+    const blocked = parseBlockedActions(' EJECT , v_lights ; destruct ');
+    assertEquals(Array.from(blocked), ['eject', 'v_lights', 'destruct'], 'parses blocked actions case-insensitively');
+    assert(!resolveModeButtons('flight', catalog, blocked).some(b => b.name === 'v_lights'), 'hides blocked action by ID with catalog');
+    assert(!resolveModeButtons('flight', [], blocked).some(b => b.name === 'v_lights'), 'hides blocked action in preset fallback');
+    const emergencyCatalog = [
+        {name: 'v_eject', category: 'emergency', holdable: true},
+        {name: 'v_self_destruct', category: 'emergency', holdable: true},
+        {name: 'v_lights', category: 'flight', holdable: false},
+        {name: 'v_vtol_toggle', category: 'flight', holdable: false},
+    ];
+    const filtered = groupActionCatalog(emergencyCatalog, blocked);
+    assertEquals(filtered.all.map(b => b.name), ['v_vtol_toggle'], 'hides blocked actions by ID and label in drawer');
+    assertEquals(filtered.categories.map(c => c.key), ['flight'], 'omits categories emptied by blocked actions');
     assertEquals(fmtAlt(null), 'EVA', 'null alt');
     assertEquals(fmtAlt(840), '840m', 'meters');
     assertEquals(fmtAlt(1420), '1.4km', 'km');
@@ -143,6 +179,18 @@ test('starcitizen: telemetryDecoder decodes Vehicle/Actor/Game frames and derive
     assertEquals(fmtEta(42), '42s', 'seconds eta');
     assertEquals(fmtEta(60), '1m 00s', 'one minute eta');
     assertEquals(fmtEta(125), '2m 05s', 'minutes and seconds eta');
+    assertEquals(faceArcStyle(1, 30), {dash: 30, offset: 0, opacity: '1', cls: 'ok'}, 'full shield face arc');
+    assertEquals(faceArcStyle(0.5, 30), {dash: 15, offset: -7.5, opacity: '1', cls: 'ok'}, 'half shield arc shrinks symmetrically');
+    assertEquals(faceArcStyle(0.4, 30).cls, 'warn', 'mid shield face warns');
+    assertEquals(faceArcStyle(0.2, 30), {dash: 6, offset: -12, opacity: '1', cls: 'bad'}, 'low shield face bad and centered');
+    assertEquals(faceArcStyle(0, 30), {dash: 0, offset: -15, opacity: '0', cls: 'bad'}, 'depleted shield face hidden');
+    assertEquals(hasCriticalTelemetry(null), false, 'null frame not critical');
+    assertEquals(hasCriticalTelemetry({vehicle: {shields: {level: 0.8, faces: [0.9, 0.7, 0.8, 0.6]}, health: 0.9, flight: {h2Fuel: 0.6, qtFuel: null}}}), false, 'healthy vehicle not critical');
+    assertEquals(hasCriticalTelemetry({vehicle: {shields: {level: 0.6, faces: [0.9, 0.18, 0.8, 0.7]}, health: 0.9, flight: {h2Fuel: 0.6}}}), true, 'single critical shield face triggers alert');
+    assertEquals(hasCriticalTelemetry({vehicle: {flight: {h2Fuel: 0.2}}}), true, 'low hydrogen triggers alert');
+    const g = c => ({current: c, max: 100});
+    assertEquals(hasCriticalTelemetry({vehicle: null, actor: {vitals: {health: g(80), oxygen: g(70), thirst: g(60), hunger: g(50)}}}), false, 'healthy actor not critical');
+    assertEquals(hasCriticalTelemetry({vehicle: null, actor: {vitals: {health: g(80), oxygen: g(12), thirst: g(60), hunger: g(50)}}}), true, 'low oxygen triggers alert');
 });
 
 test('starcitizen: hpack encodes never-indexed auth and decodes raw + Huffman headers', () => {
@@ -246,6 +294,7 @@ test('starcitizen: loopback mock h2c gRPC handshake, stream, action, and auth er
         await wait(200);
         assertEquals(okSrv.seen.auth, 'Bearer test-pass', 'sent Bearer passphrase header');
         assert(states.some(s => s.status === 'connected' && s.frame?.vehicle?.name === 'RSI Zeus Mk II'), 'streamed decoded frame');
+        assertEquals(states.find(s => s.actionCatalog?.length)?.actionCatalog, [{name: 'v_lights', category: 'lights', holdable: false}], 'action catalog exposed in snapshot');
         await sc.triggerAction('v_lights');
         assertEquals(results[0], {action: 'v_lights', ok: true, status: 'OK', message: 'ok'}, 'triggered action OK');
     } finally {
