@@ -110,9 +110,12 @@ test('widgetLayout: parses state, clamps rects, avoids overlaps, and filters con
     const empty = parseWidgetsStateJson('{bad json');
     assertEquals(empty, {widgets: {}}, 'malformed state falls back safely');
 
-    assertEquals(clampRect({x: 30, y: -2, w: 6, h: 10}, 'landscape', {w: 2, h: 2}), {x: 18, y: 0, w: 6, h: 8}, 'landscape clamped');
+    assertEquals(clampRect({x: 30, y: -2, w: 6, h: 10}, 'landscape', {w: 2, h: 2}), {x: 30, y: 0, w: 6, h: 8}, 'landscape overflow x preserved');
+    assertEquals(clampRect({x: 50, y: 0, w: 6, h: 4}, 'landscape', {w: 2, h: 2}), {x: 42, y: 0, w: 6, h: 4}, 'landscape x clamped to maxCols');
+    assertEquals(clampRect({x: 0, y: 0, w: 30, h: 4}, 'landscape', {w: 2, h: 2}), {x: 0, y: 0, w: 24, h: 4}, 'single widget width capped at viewport');
     assert(rectsOverlap({x: 0, y: 0, w: 4, h: 2}, {x: 3, y: 1, w: 2, h: 2}), 'overlap detected');
     assertEquals(findFreeSlot([{x: 0, y: 0, w: 4, h: 2}], {w: 4, h: 2}, 'landscape'), {x: 4, y: 0, w: 4, h: 2}, 'free slot found');
+    assertEquals(findFreeSlot([{x: 0, y: 0, w: 24, h: 8}], {w: 6, h: 4}, 'landscape'), {x: 24, y: 0, w: 6, h: 4}, 'landscape spills into overflow page');
 
     const manifests = [
         {id: 'a', name: 'A', version: '1', source: 'builtin', entry: 'widget.js', style: null, rev: '1', defaultEnabled: true, minSize: {w: 2, h: 2}, defaultLayout: {landscape: {x: 0, y: 0, w: 4, h: 4}, portrait: {x: 0, y: 0, w: 4, h: 2}}, permissions: {connect: ['http://127.0.0.1:9001']}, settings: []},
@@ -159,7 +162,7 @@ test('WidgetRegistry: discovers built-ins, validates user widgets, blocks collis
         await registry.scan();
 
         const builtInIds = registry.valid.filter(w => w.source === 'builtin').map(w => w.id).sort();
-        assertEquals(builtInIds, ['clock', 'fps', 'media', 'starcitizen', 'system', 'volume'], 'all 6 built-ins discovered');
+        assertEquals(builtInIds, ['clock', 'discord', 'fps', 'media', 'starcitizen', 'system', 'volume', 'youtube'], 'all 8 built-ins discovered');
         const clockMeta = registry.valid.find(w => w.id === 'clock');
         const clockKeys = clockMeta.settings.map(s => s.key);
         assert(clockKeys.includes('weatherEnabled') && clockKeys.includes('weatherLatitude'), 'clock exposes weather settings');

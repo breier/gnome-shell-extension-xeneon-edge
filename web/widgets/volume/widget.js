@@ -4,7 +4,7 @@ const ECHO_HOLD_MS = 700;
 export function mount(el, {bus, signal}) {
     el.innerHTML = `<div class="vol-wrap">
     <div class="pct">–</div>
-    <div class="slider" data-press><i></i></div>
+    <div class="slider" data-press data-no-scroll><i></i></div>
     <button class="mute" aria-label="Mute">🔊</button>
     </div>`;
 

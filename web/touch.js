@@ -2,7 +2,7 @@
 const MAX_TOUCHES = 2;
 const TAP_SLOP_PX = 36;
 
-export function initTouch(bus) {
+export function initTouch(bus, scroller = null) {
     const active = new Map();
 
     const dispatchPointer = (type, st, x, y, target) => {
@@ -47,16 +47,20 @@ export function initTouch(bus) {
             if (active.size >= MAX_TOUCHES)
                 return;
             const target = document.elementFromPoint(x, y) || document.body;
+            const primary = active.size === 0;
             const st = {
                 pointerId: active.size ? 2 : 1 + (msg.src === 'mouse' ? 10 : 0),
                 pointerType: msg.src === 'mouse' ? 'mouse' : 'touch',
-                primary: active.size === 0,
+                primary,
                 target,
                 x0: x,
                 y0: y,
+                scrolling: false,
                 btn: target.closest('button,[data-press]'),
             };
             active.set(key, st);
+            if (primary)
+                scroller?.onDown(target, x, y);
             setPressed(st, true);
             dispatchPointer('pointerdown', st, x, y, target);
             return;
@@ -66,6 +70,14 @@ export function initTouch(bus) {
             return;
 
         if (msg.ph === 'move') {
+            if (existing.primary && scroller?.onMove(x, y)) {
+                if (!existing.scrolling) {
+                    existing.scrolling = true;
+                    setPressed(existing, false);
+                    dispatchPointer('pointercancel', existing, x, y, existing.target);
+                }
+                return;
+            }
             if (existing.btn && Math.hypot(x - existing.x0, y - existing.y0) > TAP_SLOP_PX)
                 setPressed(existing, false);
             dispatchPointer('pointermove', existing, x, y, existing.target);
@@ -78,6 +90,12 @@ export function initTouch(bus) {
         active.delete(key);
         setPressed(existing, false);
         const cancelled = msg.ph === 'cancel';
+        if (existing.scrolling) {
+            scroller?.onEnd(cancelled);
+            return;
+        }
+        if (existing.primary)
+            scroller?.cancel();
         dispatchPointer(cancelled ? 'pointercancel' : 'pointerup', existing, x, y, existing.target);
 
         if (cancelled || !existing.btn || existing.btn.disabled)
@@ -94,6 +112,7 @@ export function initTouch(bus) {
     bus.on('server', msg => {
         if (msg.connected)
             return;
+        scroller?.cancel();
         for (const st of active.values()) {
             setPressed(st, false);
             dispatchPointer('pointercancel', st, st.x0, st.y0, st.target);

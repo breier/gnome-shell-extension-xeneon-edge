@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+import {createGridScroller} from './gridScroll.js';
 import {initTouch} from './touch.js';
 import {WidgetHost} from './widgetHost.js';
 
 const MIN_RECONNECT_MS = 1000;
 const MAX_RECONNECT_MS = 8000;
-const REPLAY_TOPICS = new Set(['bridge', 'server', 'stats', 'media', 'volume', 'weather', 'config', 'starcitizen']);
+const REPLAY_TOPICS = new Set(['bridge', 'server', 'stats', 'media', 'volume', 'weather', 'config', 'starcitizen', 'discord', 'youtube']);
 
 const handlers = new Map();
 const lastMessages = new Map();
@@ -85,10 +86,13 @@ const initialConfig = readInitialConfig();
 const initialOrigins = new Set(initialConfig.connectOrigins || []);
 document.title = 'Xeneon Edge Dashboard';
 
-initTouch(bus);
+const gridEl = document.getElementById('grid');
+const scroller = createGridScroller(gridEl);
+initTouch(bus, scroller);
 
-const host = new WidgetHost(document.getElementById('grid'), bus, initialConfig);
+const host = new WidgetHost(gridEl, bus, initialConfig);
 host.reconcile(initialConfig);
+scroller.refresh();
 
 bus.on('config', ({config}) => {
     if (!config)
@@ -99,6 +103,7 @@ bus.on('config', ({config}) => {
         return;
     }
     host.reconcile(config);
+    scroller.refresh();
 });
 
 connect();

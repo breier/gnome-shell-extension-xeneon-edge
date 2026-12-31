@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-const DEFAULT_ROWS = {landscape: 8, portrait: 16};
+const DEFAULT_GRID = {landscape: {cols: 24, rows: 8}, portrait: {cols: 4, rows: 16}};
 
 function applyPlacement(el, rect) {
     el.style.gridColumn = `${rect.x + 1} / span ${rect.w}`;
@@ -29,7 +29,7 @@ export class WidgetHost {
         }
 
         const orientation = this._orientation();
-        this._updateGridRows(enabled, orientation);
+        this._updateGridBounds(enabled, orientation);
 
         for (const spec of enabled) {
             const existing = this._mounted.get(spec.id);
@@ -60,19 +60,19 @@ export class WidgetHost {
         return this._portraitQuery.matches ? 'portrait' : 'landscape';
     }
 
-    _updateGridRows(enabled, orientation) {
-        const minRows = this._config.grid?.[orientation]?.rows ?? DEFAULT_ROWS[orientation];
-        const maxBottom = enabled.reduce((m, w) => {
-            const r = w[orientation] || w.landscape;
-            return Math.max(m, (r?.y || 0) + (r?.h || 1));
-        }, minRows);
+    _updateGridBounds(enabled, orientation) {
+        const minCols = this._config.grid?.[orientation]?.cols ?? DEFAULT_GRID[orientation].cols;
+        const minRows = this._config.grid?.[orientation]?.rows ?? DEFAULT_GRID[orientation].rows;
+        const maxRight = enabled.reduce((m, w) => { const r = w[orientation] || w.landscape; return Math.max(m, (r?.x || 0) + (r?.w || 1)); }, minCols);
+        const maxBottom = enabled.reduce((m, w) => { const r = w[orientation] || w.landscape; return Math.max(m, (r?.y || 0) + (r?.h || 1)); }, minRows);
+        this._grid.style.setProperty('--grid-cols', String(Math.max(minCols, maxRight)));
         this._grid.style.setProperty('--grid-rows', String(Math.max(minRows, maxBottom)));
     }
 
     _applyLayout() {
         const orientation = this._orientation();
         const enabled = (this._config.widgets || []).filter(w => w.enabled);
-        this._updateGridRows(enabled, orientation);
+        this._updateGridBounds(enabled, orientation);
         for (const entry of this._mounted.values()) {
             const rect = entry.spec[orientation] || entry.spec.landscape;
             if (rect)

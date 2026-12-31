@@ -26,13 +26,80 @@ html, body {
 button { font: inherit; color: inherit; background: none; border: 0; cursor: none; }
 
 #grid {
+  --grid-pad: .7rem;
+  --grid-gap: .7rem;
+  --col-w: calc((100dvw - 2 * var(--grid-pad) - 23 * var(--grid-gap)) / 24);
+  width: 100%;
   height: 100%;
   display: grid;
-  gap: .7rem;
-  padding: .7rem;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
-  grid-template-rows: repeat(var(--grid-rows, 4), minmax(0, 1fr));
+  gap: var(--grid-gap);
+  padding: var(--grid-pad);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  grid-template-columns: repeat(var(--grid-cols, 24), var(--col-w));
+  grid-template-rows: repeat(var(--grid-rows, 8), minmax(0, 1fr));
 }
+#grid::-webkit-scrollbar { display: none; }
+.grid-scroll-bar {
+  position: fixed;
+  left: .7rem;
+  right: .7rem;
+  bottom: .22rem;
+  height: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .22s ease;
+  z-index: 20;
+}
+.grid-scroll-bar.visible { opacity: 1; }
+.grid-scroll-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(232, 236, 246, .38);
+}
+.grid-edge {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 2.5rem;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .2s ease;
+  z-index: 15;
+}
+.grid-edge.visible { opacity: 1; }
+.grid-edge.prev {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: .25rem;
+  background: linear-gradient(to right, rgba(8, 10, 15, .72), rgba(8, 10, 15, 0));
+}
+.grid-edge.next {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: .25rem;
+  background: linear-gradient(to left, rgba(8, 10, 15, .72), rgba(8, 10, 15, 0));
+}
+.grid-edge-btn {
+  pointer-events: none;
+  width: 1.9rem;
+  height: 3.1rem;
+  border-radius: 999px;
+  background: rgba(19, 23, 34, .68);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .4);
+}
+.grid-edge.visible .grid-edge-btn { pointer-events: auto; }
 .panel {
   container-type: size;
   container-name: widget;
@@ -68,12 +135,44 @@ button.pressed, [data-press].pressed { transform: scale(.94); background: var(--
 
 @media (orientation: portrait) {
   #grid {
-    height: auto;
-    max-height: 100%;
+    --row-h: calc((100dvh - 2 * var(--grid-pad) - 15 * var(--grid-gap)) / 16);
+    height: 100%;
+    overflow-x: hidden;
     overflow-y: auto;
     align-content: start;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: none;
-    grid-auto-rows: calc((100dvh - 1.4rem - 15 * .7rem) / 16);
+    grid-template-rows: repeat(var(--grid-rows, 16), var(--row-h));
   }
+  .grid-scroll-bar {
+    top: .7rem;
+    bottom: .7rem;
+    left: auto;
+    right: .22rem;
+    width: 4px;
+    height: auto;
+  }
+  .grid-scroll-thumb { width: 100%; height: 0; }
+  .grid-edge {
+    left: 0;
+    right: 0;
+    width: auto;
+    height: 2.3rem;
+    justify-content: center;
+  }
+  .grid-edge.prev {
+    top: 0;
+    bottom: auto;
+    align-items: flex-start;
+    padding: .22rem 0 0;
+    background: linear-gradient(to bottom, rgba(8, 10, 15, .72), rgba(8, 10, 15, 0));
+  }
+  .grid-edge.next {
+    top: auto;
+    bottom: 0;
+    align-items: flex-end;
+    padding: 0 0 .22rem;
+    background: linear-gradient(to top, rgba(8, 10, 15, .72), rgba(8, 10, 15, 0));
+  }
+  .grid-edge-btn { width: 3.1rem; height: 1.85rem; }
+  .grid-edge-btn svg { transform: rotate(90deg); }
 }
