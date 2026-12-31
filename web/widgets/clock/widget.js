@@ -61,7 +61,7 @@ export function mount(el, ctx) {
     const state = {server: true, connected: false, overlay: false};
     const paint = () => {
         dot.className = !state.server || !state.connected ? '' : state.overlay ? 'ok' : 'warn';
-        dot.title = !state.connected
+        dot.title = !state.server || !state.connected
             ? 'Extension disconnected'
             : state.overlay
                 ? 'Touch overlay active (focus protected)'

@@ -77,10 +77,7 @@ export function createGridScroller(gridEl) {
     };
     const smoothTo = (portrait, targetPx) => {
         const clamped = Math.max(0, Math.min(metrics().maxScroll, targetPx));
-        if (typeof gridEl.scrollTo === 'function')
-            gridEl.scrollTo({[portrait ? 'top' : 'left']: clamped, behavior: 'smooth'});
-        else
-            setOffset(portrait, clamped);
+        gridEl.scrollTo({[portrait ? 'top' : 'left']: clamped, behavior: 'smooth'});
     };
 
     const chrome = createScrollChrome({
@@ -103,8 +100,7 @@ export function createGridScroller(gridEl) {
     };
     const refresh = () => {
         syncEdges();
-        if (typeof requestAnimationFrame === 'function')
-            requestAnimationFrame(syncEdges);
+        requestAnimationFrame(syncEdges);
     };
 
     gridEl.addEventListener('scroll', showScroll, {passive: true});

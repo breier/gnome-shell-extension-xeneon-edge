@@ -20,11 +20,11 @@ export class WidgetHost {
     reconcile(nextConfig) {
         this._config = nextConfig;
         const enabled = (nextConfig.widgets || []).filter(w => w.enabled);
-        const wantedIds = new Set(enabled.map(w => w.id));
+        const enabledById = new Map(enabled.map(w => [w.id, w]));
 
         for (const [id, entry] of Array.from(this._mounted.entries())) {
-            const spec = enabled.find(w => w.id === id);
-            if (!wantedIds.has(id) || !spec || spec.rev !== entry.rev)
+            const spec = enabledById.get(id);
+            if (!spec || spec.rev !== entry.rev)
                 this._unmount(id);
         }
 
@@ -121,11 +121,12 @@ export class WidgetHost {
         const configListeners = new Set();
         const scopedBus = {
             on: (type, fn) => {
+                if (!entry.active) return () => {};
                 const off = this._bus.on(type, fn);
                 unsubs.push(off);
                 return off;
             },
-            send: obj => this._bus.send(obj),
+            send: obj => { if (entry.active) this._bus.send(obj); },
         };
         const entry = {
             id: spec.id,
@@ -150,14 +151,8 @@ export class WidgetHost {
             bus: scopedBus,
             signal: abort.signal,
             assetUrl: rel => `/widgets/${encodeURIComponent(spec.id)}/${String(rel).replace(/^\/+/, '')}?rev=${encodeURIComponent(spec.rev)}`,
-            onSettings: fn => {
-                settingsListeners.add(fn);
-                return () => settingsListeners.delete(fn);
-            },
-            onConfig: fn => {
-                configListeners.add(fn);
-                return () => configListeners.delete(fn);
-            },
+            onSettings: fn => { if (!entry.active) return () => {}; settingsListeners.add(fn); return () => settingsListeners.delete(fn); },
+            onConfig: fn => { if (!entry.active) return () => {}; configListeners.add(fn); return () => configListeners.delete(fn); },
         };
 
         const moduleUrl = `/widgets/${encodeURIComponent(spec.id)}/${spec.entry}?rev=${encodeURIComponent(spec.rev)}`;
@@ -168,6 +163,8 @@ export class WidgetHost {
                 throw new Error(`Widget "${spec.id}" must export mount(el, ctx)`);
             const cleanup = await mod.mount(panel, ctx);
             if (!entry.active || this._mounted.get(spec.id) !== entry) {
+                for (const off of entry.unsubs.splice(0))
+                    this._safeCall(spec.id, off);
                 if (typeof cleanup === 'function')
                     this._safeCall(spec.id, cleanup);
                 return;

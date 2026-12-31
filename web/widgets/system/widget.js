@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 const HISTORY_LEN = 60;
 export const NET_CEILING_MBPS = 100;
-const RATE_UNITS = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
-
-export function formatRate(bytesPerSec) {
-    let val = Math.max(0, Number(bytesPerSec) || 0);
-    let idx = 0;
-    while (val >= 1024 && idx < RATE_UNITS.length - 1) { val /= 1024; idx++; }
-    return `${val >= 100 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${RATE_UNITS[idx]}`;
-}
 
 export function bytesPerSecToMbps(bytesPerSec) {
     return Math.max(0, ((Number(bytesPerSec) || 0) * 8) / 1e6);
@@ -26,8 +18,8 @@ const formatCapacity = bytes => bytes >= 2 ** 40 ? `${(bytes / 2 ** 40).toFixed(
 
 function prepareCanvas(canvas) {
     const dpr = window.devicePixelRatio || 1;
-    const width = canvas.clientWidth * dpr;
-    const height = canvas.clientHeight * dpr;
+    const width = Math.round(canvas.clientWidth * dpr);
+    const height = Math.round(canvas.clientHeight * dpr);
     if (width <= 0 || height <= 0) return null;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
@@ -128,8 +120,8 @@ export function mount(el, ctx) {
     };
 
     updateCeilLabel();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(redrawGraphs) : null;
-    observer?.observe(el);
+    const observer = new ResizeObserver(redrawGraphs);
+    observer.observe(el);
 
     let prevSensors = {cpu: ctx.settings?.cpuTempSensor, gpu: ctx.settings?.gpuLoadSensor, gpuTemp: ctx.settings?.gpuTempSensor};
     ctx.onSettings(next => {
@@ -188,5 +180,5 @@ export function mount(el, ctx) {
         redrawGraphs();
     });
 
-    return () => observer?.disconnect();
+    return () => observer.disconnect();
 }

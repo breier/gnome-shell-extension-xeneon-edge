@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {ALLOWED_ACTIONS, DEMO_H, DEMO_W, applyDemoAction, clampMaxNotifs, createDemoState, drawDemoFrame} from './demo.js';
-
-export {applyDemoAction, createDemoState} from './demo.js';
+const ALLOWED_ACTIONS = new Set([
+    'toggle_self_mute', 'toggle_self_deaf', 'toggle_user_mute',
+    'watch_stream', 'stop_stream',
+    'read_notification', 'dismiss_notification', 'dismiss_all_notifications',
+]);
+const clampMaxNotifs = n => Math.max(5, Math.min(50, Math.round(Number(n) || 20)));
 
 const DEMO_SPEAK_MS = 1400;
 const DEMO_FRAME_MS = 100;
@@ -72,15 +75,15 @@ export function normalizeState(raw, maxNotifications = 20) {
         channel,
         members,
         streams,
-        activeStreamKey: typeof raw?.activeStreamKey === 'string' ? raw.activeStreamKey : null,
+        activeStreamKey: clip(raw?.activeStreamKey, 128) || null,
         notifications,
     };
 }
 
 const emptyState = () => normalizeState({connected: false, demo: false});
 
-export function createDiscordClient({bus, demoMode = true, maxNotifications = 20, onState, onFrame}) {
-    let isDemo = Boolean(demoMode);
+export function createDiscordClient({bus, demoMode = true, maxNotifications = 20, onState, onFrame, demo = null}) {
+    let isDemo = Boolean(demoMode && demo);
     let maxNotifs = clampMaxNotifs(maxNotifications);
     let state = emptyState();
     let unsubs = [];
@@ -100,21 +103,21 @@ export function createDiscordClient({bus, demoMode = true, maxNotifications = 20
     };
     const syncDemoFrames = () => {
         if (frameTimer) { clearInterval(frameTimer); frameTimer = 0; }
-        if (!isDemo || !state.activeStreamKey || destroyed) return;
+        if (!isDemo || !demo || !onFrame || !state.activeStreamKey || destroyed) return;
         if (!demoCanvas) {
             demoCanvas = typeof OffscreenCanvas !== 'undefined'
-                ? new OffscreenCanvas(DEMO_W, DEMO_H)
-                : Object.assign(document.createElement('canvas'), {width: DEMO_W, height: DEMO_H});
+                ? new OffscreenCanvas(demo.DEMO_W, demo.DEMO_H)
+                : Object.assign(document.createElement('canvas'), {width: demo.DEMO_W, height: demo.DEMO_H});
         }
         const ownerName = state.streams.find(s => s.key === state.activeStreamKey)?.ownerName || 'Stream';
-        const push = () => { drawDemoFrame(demoCanvas, ++frameTick, ownerName); onFrame(demoCanvas); };
+        const push = () => { demo.drawDemoFrame(demoCanvas, ++frameTick, ownerName); onFrame(demoCanvas); };
         push();
         frameTimer = setInterval(push, DEMO_FRAME_MS);
     };
     const start = () => {
         stopAll();
-        if (isDemo) {
-            state = createDemoState(maxNotifs);
+        if (isDemo && demo) {
+            state = demo.createDemoState(maxNotifs);
             emit();
             speakTimer = setInterval(() => {
                 if (!isDemo || destroyed) return;
@@ -137,7 +140,7 @@ export function createDiscordClient({bus, demoMode = true, maxNotifications = 20
             if (isDemo || decoding || !onFrame || !isSafeImageDataUrl(msg?.data) || typeof Image === 'undefined') return;
             decoding = true;
             const img = new Image();
-            img.onload = () => { decoding = false; if (!destroyed) onFrame(img); };
+            img.onload = () => { decoding = false; if (!destroyed && !isDemo && state.activeStreamKey) onFrame(img); };
             img.onerror = () => { decoding = false; };
             img.src = msg.data;
         }));
@@ -156,12 +159,12 @@ export function createDiscordClient({bus, demoMode = true, maxNotifications = 20
                 return;
             }
             const prevKey = state.activeStreamKey;
-            state = applyDemoAction(state, cmd);
+            state = demo.applyDemoAction(state, cmd);
             if (state.activeStreamKey !== prevKey) syncDemoFrames();
             emit();
         },
         setOptions(opts = {}) {
-            const nextDemo = Boolean(opts.demoMode);
+            const nextDemo = Boolean(opts.demoMode && demo);
             const nextMax = clampMaxNotifs(opts.maxNotifications);
             const maxChanged = nextMax !== maxNotifs;
             maxNotifs = nextMax;

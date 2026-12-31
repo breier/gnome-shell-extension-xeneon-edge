@@ -8,10 +8,12 @@ import {FpsTracker, computeFrameMetrics} from '../../lib/telemetry/fpsTracker.js
 import {classifyGameWindow, cleanGameTitle} from '../../lib/telemetry/gameWindow.js';
 import {discoverSensors, resolveSelectedSensors} from '../../lib/telemetry/sensorCatalog.js';
 import {resolveSymlink} from '../../lib/telemetry/sysfs.js';
-import {parseCpu, parseMemory, parseNetwork, parseSwap} from '../../lib/telemetry/systemStats.js';
+import {SystemStats, parseCpu, parseMemory, parseNetwork, parseSwap} from '../../lib/telemetry/systemStats.js';
+import {parseWidgetsStateJson, resolveWidgetConfigs} from '../../lib/widgets/widgetLayout.js';
+import {validateManifest} from '../../lib/widgets/widgetManifest.js';
 import {compassDir, formatWind} from '../../web/widgets/clock/widget.js';
 import {pickCeiling} from '../../web/widgets/fps/widget.js';
-import {NET_CEILING_MBPS, bytesPerSecToMbps, formatMbps, formatRate} from '../../web/widgets/system/widget.js';
+import {NET_CEILING_MBPS, bytesPerSecToMbps, formatMbps} from '../../web/widgets/system/widget.js';
 import {assert, assertEquals, test} from '../harness.js';
 
 const fakeWin = (props = {}) => ({
@@ -186,7 +188,6 @@ test('web: formats wind, 0-100 Mbps default network rates, and FPS graph ceiling
     assertEquals(formatMbps(245.4), '245 Mbps', '100+ Mbps');
     assertEquals(formatMbps(18.25), '18.3 Mbps', '10-100 Mbps');
     assertEquals(formatMbps(0.42), '0.42 Mbps', '<10 Mbps');
-    assertEquals(formatRate(2048), '2.0 KB/s', 'kilobytes');
     assertEquals(pickCeiling([30, 59]), 60, 'low ceiling');
     assertEquals(pickCeiling([30, 143]), 144, 'mid ceiling');
     assertEquals(pickCeiling([500]), 540, 'beyond table');
@@ -230,6 +231,51 @@ test('sensorCatalog: resolves auto, explicit junction/mem, off, and fails safe o
 
     const live = await discoverSensors();
     assert(Array.isArray(live.temps) && Array.isArray(live.gpus), 'live sensor discovery returns structured arrays');
+});
+
+test('sensorCatalog: system widget sensor prefs round-trip through widgets-json and SystemStats', () => {
+    const manifestPath = GLib.canonicalize_filename(
+        '../../web/widgets/system/manifest.json',
+        GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0])
+    );
+    const [, bytes] = Gio.File.new_for_path(manifestPath).load_contents(null);
+    const rawManifest = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    const validated = validateManifest(rawManifest, {
+        dirName: 'system',
+        hasFile: f => f === 'widget.js' || f === 'style.css',
+    });
+    assert(validated.ok, 'system manifest validates');
+
+    const chosen = {
+        cpuTempSensor: 'k10temp:0000_00_18.3:temp3',
+        gpuLoadSensor: 'amdgpu:0000_03_00.0',
+        gpuTempSensor: 'amdgpu:0000_03_00.0:temp2',
+    };
+    const parsed = parseWidgetsStateJson(JSON.stringify({widgets: {system: {settings: chosen}}}));
+    const resolved = resolveWidgetConfigs([validated.manifest], parsed);
+    assertEquals(resolved[0].settings.cpuTempSensor, chosen.cpuTempSensor, 'cpuTempSensor preserved');
+    assertEquals(resolved[0].settings.gpuLoadSensor, chosen.gpuLoadSensor, 'gpuLoadSensor preserved');
+    assertEquals(resolved[0].settings.gpuTempSensor, chosen.gpuTempSensor, 'gpuTempSensor preserved');
+
+    const edge = parseWidgetsStateJson(JSON.stringify({
+        widgets: {system: {settings: {cpuTempSensor: 'off', gpuLoadSensor: '../bad', gpuTempSensor: 'off'}}},
+    }));
+    const edgeResolved = resolveWidgetConfigs([validated.manifest], edge);
+    assertEquals(edgeResolved[0].settings.cpuTempSensor, 'off', 'off cpuTempSensor preserved');
+    assertEquals(edgeResolved[0].settings.gpuLoadSensor, 'auto', 'invalid gpuLoadSensor falls back to auto');
+    assertEquals(edgeResolved[0].settings.gpuTempSensor, 'off', 'off gpuTempSensor preserved');
+
+    const stats = new SystemStats();
+    const dummyCatalog = {temps: [], gpus: []};
+    const dummySensors = {cpuTempPath: null, gpuBusyPath: null, gpuTempPath: null};
+    stats._catalog = dummyCatalog;
+    stats._sensors = dummySensors;
+    stats.setSensorPreferences({cpuTempSensor: 'auto', gpuLoadSensor: 'auto', gpuTempSensor: 'auto'});
+    assert(stats._catalog === dummyCatalog && stats._sensors === dummySensors, 'unchanged prefs keep cache');
+    stats.setSensorPreferences(chosen);
+    assertEquals(stats._catalog, null, 'changed prefs invalidate catalog');
+    assertEquals(stats._sensors, null, 'changed prefs invalidate resolved sensors');
+    stats.destroy();
 });
 
 test('sysfs: resolveSymlink resolves multi-level parent and relative symlinks', () => {

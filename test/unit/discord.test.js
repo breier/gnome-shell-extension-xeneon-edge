@@ -4,7 +4,8 @@ import Soup from 'gi://Soup?version=3.0';
 import {selectDiscordTarget} from '../../lib/discord/cdpClient.js';
 import {BINDING_NAME, buildBridgeScript} from '../../lib/discord/discordBridgeScript.js';
 import {DiscordService, validateDiscordAction} from '../../lib/discord/discordService.js';
-import {applyDemoAction, createDemoState, createDiscordClient, isSafeImageDataUrl, normalizeNotification, normalizeState} from '../../web/widgets/discord/protocol.js';
+import {applyDemoAction, createDemoState} from '../../web/widgets/discord/demo.js';
+import {createDiscordClient, isSafeImageDataUrl, normalizeNotification, normalizeState} from '../../web/widgets/discord/protocol.js';
 import {wait} from '../fixtures.js';
 import {assert, assertEquals, test} from '../harness.js';
 
@@ -51,6 +52,7 @@ test('discord: normalizeState clamps notifications and filters invalid entries',
         members: [{id: 'u1', name: 'Alex', speaking: true, avatar: 'data:image/svg+xml;base64,AAA='}, {name: 'no-id'}],
         streams: [{key: 's1', ownerId: 'u1', ownerName: 'Alex'}, {ownerName: 'bad'}],
         notifications: rawNotifs,
+        activeStreamKey: 's'.repeat(200),
     }, 5);
     assertEquals(st.connected, true, 'connected preserved');
     assertEquals(st.channel, {id: 'c1', name: 'General', guild: 'G1'}, 'channel normalized');
@@ -58,6 +60,7 @@ test('discord: normalizeState clamps notifications and filters invalid entries',
     assertEquals(st.members[0].avatar, null, 'unsafe member avatar stripped');
     assertEquals(st.streams.length, 1, 'invalid stream dropped');
     assertEquals(st.notifications.length, 5, 'notifications clamped to maxNotifications');
+    assertEquals(st.activeStreamKey.length, 128, 'activeStreamKey clipped to 128 chars');
 });
 
 test('discord: applyDemoAction toggles mutes, stream viewer, and notifications', () => {

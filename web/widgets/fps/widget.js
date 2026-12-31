@@ -17,8 +17,8 @@ export function pickCeiling(history) {
 
 function drawFpsGraph(canvas, data, ceiling, active) {
     const dpr = window.devicePixelRatio || 1;
-    const width = canvas.clientWidth * dpr;
-    const height = canvas.clientHeight * dpr;
+    const width = Math.round(canvas.clientWidth * dpr);
+    const height = Math.round(canvas.clientHeight * dpr);
     if (width <= 0 || height <= 0)
         return;
     if (canvas.width !== width)
@@ -91,8 +91,8 @@ export function mount(el, {bus}) {
     let lastActive = false;
 
     const redraw = () => drawFpsGraph(canvas, history, lastCeiling, lastActive);
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(redraw) : null;
-    observer?.observe(chartEl);
+    const observer = new ResizeObserver(redraw);
+    observer.observe(chartEl);
 
     bus.on('stats', msg => {
         const fpsInfo = msg?.fps;
@@ -122,5 +122,5 @@ export function mount(el, {bus}) {
         redraw();
     });
 
-    return () => observer?.disconnect();
+    return () => observer.disconnect();
 }

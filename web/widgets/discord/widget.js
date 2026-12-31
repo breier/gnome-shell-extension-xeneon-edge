@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {createDiscordClient} from './protocol.js';
-import {SVG_BELL, SVG_DEAF, SVG_DEAF_OFF, SVG_MIC, SVG_MIC_OFF, SVG_TV, renderMembers, renderNotifs, renderStreams} from './views.js';
-
-export function mount(el, ctx) {
+export async function mount(el, ctx) {
+    const rev = new URL(import.meta.url).search;
+    const [{createDiscordClient}, views, demo] = await Promise.all([
+        import(`./protocol.js${rev}`),
+        import(`./views.js${rev}`),
+        import(`./demo.js${rev}`),
+    ]);
+    if (ctx.signal?.aborted) return;
+    const {SVG_BELL, SVG_DEAF, SVG_DEAF_OFF, SVG_MIC, SVG_MIC_OFF, SVG_TV, renderMembers, renderNotifs, renderStreams} = views;
     el.innerHTML = `<div class="dc-root">
       <header class="dc-head">
         <div class="dc-title-wrap">
@@ -111,7 +116,6 @@ export function mount(el, ctx) {
         deafBtn.innerHTML = `${state.self.deafened ? SVG_DEAF_OFF : SVG_DEAF}<span>${state.self.deafened ? 'Undeafen' : 'Deafen'}</span>`;
         ovMuteBtn.innerHTML = state.self.muted ? SVG_MIC_OFF : SVG_MIC;
         const offline = !state.connected;
-        el.classList.toggle('is-standby', offline);
         footEl.hidden = offline;
         standbyEl.hidden = !offline;
         if (offline) {
@@ -135,6 +139,7 @@ export function mount(el, ctx) {
         maxNotifications: ctx.settings.maxNotifications ?? 20,
         onState: render,
         onFrame: drawFrame,
+        demo,
     });
     ctx.onSettings(next => {
         cdpPort = next.cdpPort || 9222;
