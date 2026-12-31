@@ -10,6 +10,8 @@ import './unit/windowGuard.test.js';
 import './unit/telemetry.test.js';
 import './unit/widgets.test.js';
 import './unit/starcitizen.test.js';
+import './unit/discord.test.js';
+import './unit/youtube.test.js';
 import './unit/security.test.js';
 import './integration/server.test.js';
 

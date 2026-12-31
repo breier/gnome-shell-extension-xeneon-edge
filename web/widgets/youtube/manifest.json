@@ -1,0 +1,26 @@
+{
+  "id": "youtube",
+  "name": "YouTube",
+  "version": "0.1.0",
+  "description": "Browse your YouTube Subscriptions, Home, and Watch Later feeds, launching videos into a Xeneon Edge tab.",
+  "defaultEnabled": false,
+  "entry": "widget.js",
+  "style": "style.css",
+  "minSize": {"w": 4, "h": 3},
+  "defaultLayout": {
+    "landscape": {"x": 24, "y": 0, "w": 8, "h": 8},
+    "portrait": {"x": 0, "y": 16, "w": 4, "h": 5}
+  },
+  "settings": [
+    {
+      "key": "maxItems",
+      "label": "Max Videos",
+      "description": "Maximum videos shown per feed",
+      "type": "number",
+      "min": 6,
+      "max": 30,
+      "step": 2,
+      "default": 16
+    }
+  ]
+}

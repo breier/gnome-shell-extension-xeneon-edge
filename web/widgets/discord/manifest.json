@@ -1,0 +1,43 @@
+{
+  "id": "discord",
+  "name": "Discord",
+  "version": "0.1.0",
+  "description": "Voice channel activity, mute controls, live stream viewer, and chat notifications.",
+  "defaultEnabled": false,
+  "entry": "widget.js",
+  "style": "style.css",
+  "minSize": {"w": 4, "h": 3},
+  "defaultLayout": {
+    "landscape": {"x": 16, "y": 0, "w": 8, "h": 8},
+    "portrait": {"x": 0, "y": 11, "w": 4, "h": 5}
+  },
+  "settings": [
+    {
+      "key": "cdpPort",
+      "label": "Debug Port",
+      "description": "Local Discord remote-debugging port on 127.0.0.1",
+      "type": "number",
+      "min": 1024,
+      "max": 65535,
+      "step": 1,
+      "default": 9222
+    },
+    {
+      "key": "demoMode",
+      "label": "Demo Mode",
+      "description": "Preview voice activity, live stream, and notifications with simulated data",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "maxNotifications",
+      "label": "Max Notifications",
+      "description": "Maximum chat notifications kept in the drawer",
+      "type": "number",
+      "min": 5,
+      "max": 50,
+      "step": 5,
+      "default": 20
+    }
+  ]
+}
