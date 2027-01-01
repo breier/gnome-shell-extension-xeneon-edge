@@ -9,5 +9,6 @@
   ],
   "settings-schema": "org.gnome.shell.extensions.xeneon-edge",
   "gettext-domain": "xeneon-edge@breier.github.com",
-  "url": "https://github.com/breier/gnome-shell-extension-xeneon-edge"
+  "url": "https://github.com/breier/gnome-shell-extension-xeneon-edge",
+  "version-name": "1.1.0"
 }

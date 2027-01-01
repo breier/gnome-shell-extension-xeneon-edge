@@ -1,7 +1,7 @@
 {
   "id": "discord",
   "name": "Discord",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Voice channel activity, mute controls, live stream viewer, and chat notifications.",
   "defaultEnabled": false,
   "entry": "widget.js",

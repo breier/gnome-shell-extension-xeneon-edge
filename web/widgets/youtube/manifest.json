@@ -1,7 +1,7 @@
 {
   "id": "youtube",
   "name": "YouTube",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Browse your YouTube Subscriptions, Home, and Watch Later feeds, launching videos into a Xeneon Edge tab.",
   "defaultEnabled": false,
   "entry": "widget.js",
