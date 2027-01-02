@@ -2,16 +2,27 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import {
+    computeDragPreview,
+    computePreviewMetrics,
+    computeResizePreview,
+    hitPreview,
+    preferredPreviewHeight,
+    resolveTargetZone,
+} from '../../lib/prefs/layoutPreviewModel.js';
 import {buildPublicConfig} from '../../lib/server/publicConfig.js';
 import {
     clampRect,
     collectConnectOrigins,
     findFreeSlot,
+    packWidgets,
     parseWidgetsStateJson,
     rectsOverlap,
     resetOrientationLayout,
     resolveWidgetConfigs,
 } from '../../lib/widgets/widgetLayout.js';
+import {computeMinimizedAnchors, packWidgets as webPackWidgets} from '../../web/gridPack.js';
+import {widgetIconSvg} from '../../web/widgetIcons.js';
 import {
     isAllowedLocalhostOrigin,
     isSafeRelativePath,
@@ -125,15 +136,138 @@ test('widgetLayout: parses state, clamps rects, avoids overlaps, and filters con
     ];
     const state = {widgets: {a: {enabled: false, landscape: {x: 2, y: 0, w: 6, h: 4}}, b: {portrait: {x: 0, y: 4, w: 4, h: 3}}}};
     const resolved = resolveWidgetConfigs(manifests, state);
-    assertEquals(resolved[0].landscape, {x: 2, y: 0, w: 6, h: 4}, 'saved landscape rect preserved');
-    assertEquals(resolved[0].portrait, {x: 0, y: 0, w: 4, h: 2}, 'default portrait rect kept separately');
-    assertEquals(resolved[1].portrait, {x: 0, y: 4, w: 4, h: 3}, 'user portrait rect preserved');
+    assertEquals(resolved[0].landscape, {x: 2, y: 0, w: 6, h: 4}, 'saved landscape rect preserved for disabled widget');
+    assertEquals(resolved[0].portrait, {x: 0, y: 0, w: 4, h: 2}, 'default portrait rect kept separately for disabled widget');
+    assertEquals(resolved[1].portrait, {x: 0, y: 0, w: 4, h: 3}, 'enabled widget auto-stacks to top in portrait');
     assertEquals(collectConnectOrigins(resolved), ['http://localhost:9002'], 'only enabled widget origins collected');
 
     const reset = resetOrientationLayout(manifests, state, 'landscape');
     assertEquals(reset.widgets.a.landscape, undefined, 'landscape cleared');
     assertEquals(reset.widgets.a.enabled, false, 'enabled flag preserved');
     assertEquals(reset.widgets.b.portrait, {x: 0, y: 4, w: 4, h: 3}, 'portrait untouched');
+});
+
+test('gridPack: auto-stacks without overlaps, supports drag priority, and reflows minimized widgets', () => {
+    const landItems = [
+        {id: 'clock', rect: {x: 0, y: 0, w: 6, h: 4}, minSize: {w: 2, h: 1}},
+        {id: 'fps', rect: {x: 0, y: 4, w: 6, h: 4}, minSize: {w: 2, h: 2}},
+        {id: 'sys', rect: {x: 10, y: 0, w: 8, h: 8}, minSize: {w: 2, h: 2}},
+        {id: 'vol', rect: {x: 20, y: 0, w: 6, h: 8}, minSize: {w: 1, h: 1}},
+    ];
+    const packed = packWidgets(landItems, 'landscape');
+    assertEquals(packed.get('clock'), {x: 0, y: 0, w: 6, h: 4}, 'clock stays at origin');
+    assertEquals(packed.get('fps'), {x: 0, y: 4, w: 6, h: 4}, 'fps stacks under clock');
+    assertEquals(packed.get('sys'), {x: 6, y: 0, w: 8, h: 8}, 'sys closes gap left of x=10');
+    assertEquals(packed.get('vol'), {x: 14, y: 0, w: 6, h: 8}, 'vol closes gap left of x=20');
+
+    const webPacked = webPackWidgets(landItems, 'landscape');
+    assertEquals(Array.from(webPacked.entries()), Array.from(packed.entries()), 'web packWidgets matches lib/widgets/gridPack');
+
+    const dragged = packWidgets(landItems, 'landscape', {priorityId: 'sys', priorityPos: {x: 0, y: 0}});
+    assertEquals(dragged.get('sys'), {x: 0, y: 0, w: 8, h: 8}, 'dragged widget claims priority slot');
+    assertEquals(dragged.get('clock'), {x: 8, y: 0, w: 6, h: 4}, 'clock shifts cleanly right of dragged widget');
+    assertEquals(dragged.get('fps'), {x: 8, y: 4, w: 6, h: 4}, 'fps shifts under clock with no overlap');
+
+    const minimized = webPackWidgets(landItems.filter(i => i.id !== 'sys'), 'landscape');
+    assertEquals(minimized.get('vol'), {x: 6, y: 0, w: 6, h: 8}, 'minimizing middle widget pulls trailing widget left');
+
+    const portItems = [
+        {id: 'a', rect: {x: 0, y: 0, w: 4, h: 3}, minSize: {w: 1, h: 1}},
+        {id: 'b', rect: {x: 0, y: 6, w: 4, h: 4}, minSize: {w: 1, h: 1}},
+        {id: 'c', rect: {x: 0, y: 12, w: 4, h: 2}, minSize: {w: 1, h: 1}},
+    ];
+    const portPacked = packWidgets(portItems, 'portrait');
+    assertEquals(portPacked.get('a'), {x: 0, y: 0, w: 4, h: 3}, 'portrait a at row 0');
+    assertEquals(portPacked.get('b'), {x: 0, y: 3, w: 4, h: 4}, 'portrait b closes vertical gap');
+    assertEquals(portPacked.get('c'), {x: 0, y: 7, w: 4, h: 2}, 'portrait c closes vertical gap');
+    const portDrag = packWidgets(portItems, 'portrait', {priorityId: 'c', priorityPos: {x: 0, y: 0}});
+    assertEquals(portDrag.get('c'), {x: 0, y: 0, w: 4, h: 2}, 'portrait drag moves c to top');
+    assertEquals(portDrag.get('a'), {x: 0, y: 2, w: 4, h: 3}, 'portrait a shifts cleanly below c');
+    assertEquals(portDrag.get('b'), {x: 0, y: 5, w: 4, h: 4}, 'portrait b shifts cleanly below a');
+});
+
+test('gridPack: computeMinimizedAnchors anchors badges at restored cells with edge-safe offsets', () => {
+    const visible = [
+        {id: 'clock', rect: {x: 0, y: 0, w: 6, h: 8}},
+        {id: 'sys', rect: {x: 6, y: 0, w: 8, h: 8}},
+    ];
+    const single = computeMinimizedAnchors({
+        visibleItems: visible,
+        minimizedItems: [{id: 'fps', rect: {x: 10, y: 0, w: 6, h: 4}}],
+        orientation: 'landscape',
+        gridCols: 24,
+        gridRows: 8,
+    });
+    assertEquals(single, [{id: 'fps', x: 14, y: 0, dx: 0, dy: 0}], 'single minimized anchors at restored slot');
+
+    const pair = computeMinimizedAnchors({
+        visibleItems: visible,
+        minimizedItems: [
+            {id: 'discord', rect: {x: 16, y: 0, w: 6, h: 8}},
+            {id: 'sc', rect: {x: 14, y: 0, w: 6, h: 8}},
+        ],
+        orientation: 'landscape',
+        gridCols: 24,
+        gridRows: 8,
+    });
+    assertEquals(pair, [
+        {id: 'sc', x: 14, y: 0, dx: 0, dy: 0},
+        {id: 'discord', x: 14, y: 0, dx: 1, dy: 0},
+    ], 'colliding minimized badges offset horizontally in grid order');
+
+    const afterExpandSc = computeMinimizedAnchors({
+        visibleItems: [...visible, {id: 'sc', rect: {x: 14, y: 0, w: 6, h: 8}}],
+        minimizedItems: [{id: 'discord', rect: {x: 16, y: 0, w: 6, h: 8}}],
+        orientation: 'landscape',
+        gridCols: 24,
+        gridRows: 8,
+    });
+    assertEquals(afterExpandSc, [{id: 'discord', x: 20, y: 0, dx: 0, dy: 0}], 'expanding one shifts remaining anchor');
+
+    const rightEdge = computeMinimizedAnchors({
+        visibleItems: [{id: 'wide', rect: {x: 0, y: 0, w: 24, h: 8}}],
+        minimizedItems: [
+            {id: 'a', rect: {x: 24, y: 0, w: 6, h: 4}},
+            {id: 'b', rect: {x: 24, y: 4, w: 6, h: 4}},
+        ],
+        orientation: 'landscape',
+        gridCols: 24,
+        gridRows: 8,
+    });
+    assertEquals(rightEdge, [
+        {id: 'a', x: 23, y: 0, dx: 0, dy: 0},
+        {id: 'b', x: 23, y: 0, dx: 0, dy: 1},
+    ], 'right-edge overflow clamps inside grid and stacks vertically');
+
+    const portraitEdge = computeMinimizedAnchors({
+        visibleItems: [{id: 'tall', rect: {x: 0, y: 0, w: 4, h: 16}}],
+        minimizedItems: [
+            {id: 'a', rect: {x: 0, y: 16, w: 4, h: 4}},
+            {id: 'b', rect: {x: 0, y: 20, w: 4, h: 4}},
+        ],
+        orientation: 'portrait',
+        gridCols: 4,
+        gridRows: 16,
+    });
+    assertEquals(portraitEdge, [
+        {id: 'a', x: 0, y: 15, dx: 0, dy: 0},
+        {id: 'b', x: 0, y: 15, dx: 1, dy: 0},
+    ], 'portrait bottom-edge overflow clamps and offsets horizontally');
+
+    const allMin = computeMinimizedAnchors({
+        visibleItems: [],
+        minimizedItems: [
+            {id: 'a', rect: {x: 0, y: 0, w: 6, h: 4}},
+            {id: 'b', rect: {x: 6, y: 0, w: 6, h: 4}},
+        ],
+        orientation: 'landscape',
+        gridCols: 24,
+        gridRows: 8,
+    });
+    assertEquals(allMin, [
+        {id: 'a', x: 0, y: 0, dx: 0, dy: 0},
+        {id: 'b', x: 0, y: 0, dx: 1, dy: 0},
+    ], 'all minimized anchors at origin without overlap');
 });
 
 test('WidgetRegistry: discovers built-ins, validates user widgets, blocks collisions and symlinks', async () => {
@@ -165,6 +299,17 @@ test('WidgetRegistry: discovers built-ins, validates user widgets, blocks collis
 
         const builtInIds = registry.valid.filter(w => w.source === 'builtin').map(w => w.id).sort();
         assertEquals(builtInIds, ['clock', 'discord', 'fps', 'media', 'starcitizen', 'system', 'volume', 'youtube'], 'all 8 built-ins discovered');
+        for (const id of builtInIds)
+            assert(widgetIconSvg(id, 14)?.startsWith('<svg '), `${id} exposes a shared SVG icon`);
+        assertEquals(widgetIconSvg('unknown_custom_widget', 14), null, 'unknown widget returns null icon');
+        for (const id of ['starcitizen', 'discord', 'fps', 'media']) {
+            const setting = registry.valid.find(w => w.id === id).settings.find(s => s.key === 'minimizeWhenUnavailable');
+            assert(setting && setting.type === 'boolean' && setting.default === false, `${id} exposes minimizeWhenUnavailable`);
+        }
+        for (const id of ['starcitizen', 'discord']) {
+            const list = registry.valid.find(w => w.id === id).settings;
+            assertEquals(list[list.length - 1].key, 'demoMode', `${id} places demoMode at the end of settings`);
+        }
         const clockMeta = registry.valid.find(w => w.id === 'clock');
         const clockKeys = clockMeta.settings.map(s => s.key);
         assert(clockKeys.includes('weatherEnabled') && clockKeys.includes('weatherLatitude'), 'clock exposes weather settings');
@@ -206,4 +351,97 @@ test('WidgetRegistry: refresh picks up updated built-in widget rev', async () =>
     } finally {
         removeTree(fakeBuiltIn);
     }
+});
+
+test('layoutPreviewModel: landscape/portrait geometry, hit testing, and bidirectional drag previews', () => {
+    const widgets = [
+        {id: 'clock', name: 'Clock', enabled: true, minSize: {w: 2, h: 1}, landscape: {x: 0, y: 0, w: 6, h: 8}, portrait: {x: 0, y: 0, w: 4, h: 3}},
+        {id: 'sys', name: 'System', enabled: true, minSize: {w: 2, h: 2}, landscape: {x: 6, y: 0, w: 8, h: 8}, portrait: {x: 0, y: 3, w: 4, h: 5}},
+        {id: 'discord', name: 'Discord', enabled: false, minSize: {w: 4, h: 3}, landscape: {x: 16, y: 0, w: 6, h: 8}, portrait: {x: 0, y: 8, w: 4, h: 4}},
+        {id: 'youtube', name: 'YouTube', enabled: false, minSize: {w: 4, h: 3}, landscape: {x: 16, y: 0, w: 6, h: 8}, portrait: {x: 0, y: 12, w: 4, h: 4}},
+    ];
+
+    const landModel = {orientation: 'landscape', widgets};
+    const landH = preferredPreviewHeight(600, landModel);
+    const lm = computePreviewMetrics(600, landH, landModel);
+    assert(lm.tray.y > lm.oy + lm.drawH, 'landscape tray sits below dashboard board');
+    assertEquals(lm.trayChips.length, 2, 'landscape tray renders both disabled chips');
+
+    const clockHit = hitPreview(lm, lm.ox + lm.cellW * 2, lm.oy + lm.cellH * 2);
+    assertEquals(clockHit?.widget.id, 'clock', 'hitPreview detects board widget');
+    assertEquals(clockHit?.zone, 'board', 'board hit reports board zone');
+
+    const chip0 = lm.trayChips[0];
+    const chipHit = hitPreview(lm, chip0.x + chip0.w / 2, chip0.y + chip0.h / 2);
+    assertEquals(chipHit?.widget.id, 'discord', 'hitPreview detects tray chip');
+    assertEquals(chipHit?.zone, 'tray', 'chip hit reports tray zone');
+    assertEquals(hitPreview(lm, lm.tray.x + lm.tray.w - 2, lm.tray.y + lm.tray.h - 2), null, 'empty tray space returns null');
+
+    assertEquals(resolveTargetZone(lm, 100, lm.oy + 20), 'board', 'pointer on board resolves board zone');
+    assertEquals(resolveTargetZone(lm, 100, lm.tray.y + 10), 'tray', 'pointer on tray resolves tray zone');
+
+    const reorder = computeDragPreview(lm, {id: 'sys', sourceZone: 'board', curX: lm.ox, curY: lm.oy}, lm.ox + 10, lm.oy + 10);
+    assertEquals(reorder.targetZone, 'board', 'board->board drag stays in board');
+    assertEquals(reorder.previewRects.get('sys'), {x: 0, y: 0, w: 8, h: 8}, 'dragged board widget claims target slot');
+    assertEquals(reorder.previewRects.get('clock'), {x: 8, y: 0, w: 6, h: 8}, 'neighbor shifts cleanly without overlap');
+
+    const enableDrop = computeDragPreview(lm, {id: 'discord', sourceZone: 'tray', curX: 0, curY: 0}, lm.ox + lm.cellW * 3, lm.oy + lm.cellH * 4);
+    assertEquals(enableDrop.targetZone, 'board', 'tray->board drag targets board');
+    assertEquals(enableDrop.previewRects.get('discord'), {x: 0, y: 0, w: 6, h: 8}, 'dropped tray widget placed at clamped target slot');
+    assertEquals(enableDrop.previewRects.get('clock'), {x: 6, y: 0, w: 6, h: 8}, 'clock shifts right of newly enabled widget');
+    assertEquals(enableDrop.previewRects.get('sys'), {x: 12, y: 0, w: 8, h: 8}, 'sys shifts right of clock');
+
+    const disableDrop = computeDragPreview(lm, {id: 'clock', sourceZone: 'board', curX: 100, curY: lm.tray.y + 15}, 100, lm.tray.y + 15);
+    assertEquals(disableDrop.targetZone, 'tray', 'board->tray drag targets tray');
+    assertEquals(disableDrop.previewRects.has('clock'), false, 'disabled widget removed from board preview');
+    assertEquals(disableDrop.previewRects.get('sys'), {x: 0, y: 0, w: 8, h: 8}, 'remaining widget auto-stacks to origin');
+
+    const portModel = {orientation: 'portrait', widgets};
+    const portH = preferredPreviewHeight(600, portModel);
+    const pm = computePreviewMetrics(600, portH, portModel);
+    assert(pm.tray.x > pm.ox + pm.drawW, 'portrait tray sits to the right of dashboard board');
+    assert(Math.abs(pm.drawW / pm.drawH - 720 / 2560) < 0.02, 'portrait board matches Xeneon Edge 720:2560 aspect ratio');
+    const overflowPort = {
+        orientation: 'portrait',
+        widgets: [
+            ...widgets.slice(0, 2),
+            {id: 'extra_tall', name: 'Tall', enabled: true, minSize: {w: 2, h: 2}, landscape: {x: 0, y: 0, w: 4, h: 4}, portrait: {x: 0, y: 16, w: 4, h: 8}},
+        ],
+    };
+    const overflowPm = computePreviewMetrics(600, preferredPreviewHeight(600, overflowPort), overflowPort);
+    assert(overflowPm.drawW < pm.drawW && overflowPm.drawW >= 86, 'portrait overflow narrows board while staying usable');
+    assertEquals(resolveTargetZone(pm, pm.tray.x + 12, 40), 'tray', 'portrait pointer on right tray resolves tray zone');
+    assertEquals(resolveTargetZone(pm, pm.ox + 20, 40), 'board', 'portrait pointer on left board resolves board zone');
+
+    const clockX = lm.ox, clockY = lm.oy, clockW = 6 * lm.cellW, clockH = 8 * lm.cellH;
+    assertEquals(hitPreview(lm, clockX + clockW / 2, clockY + clockH / 2)?.edge, null, 'board interior has no resize edge');
+    assertEquals(hitPreview(lm, clockX + clockW - 2, clockY + clockH / 2)?.edge, 'e', 'right edge detected as e');
+    assertEquals(hitPreview(lm, clockX + clockW / 2, clockY + clockH - 2)?.edge, 's', 'bottom edge detected as s');
+    assertEquals(hitPreview(lm, clockX + clockW - 2, clockY + clockH - 2)?.edge, 'se', 'bottom-right corner detected as se');
+
+    const resizeW = computeResizePreview(lm, {id: 'clock', edge: 'e'}, 2 * lm.cellW, 0);
+    assertEquals(resizeW.get('clock'), {x: 0, y: 0, w: 8, h: 8}, 'right-edge resize snaps width to grid');
+    assertEquals(resizeW.get('sys'), {x: 8, y: 0, w: 8, h: 8}, 'widening clock shifts neighbor right without overlap');
+
+    const resizeMin = computeResizePreview(lm, {id: 'clock', edge: 'se'}, -10 * lm.cellW, -10 * lm.cellH);
+    assertEquals(resizeMin.get('clock'), {x: 0, y: 0, w: 2, h: 1}, 'resize respects widget minSize');
+
+    const resizeH = computeResizePreview(lm, {id: 'clock', edge: 's'}, 0, 5 * lm.cellH);
+    assertEquals(resizeH.get('clock'), {x: 0, y: 0, w: 6, h: 8}, 'resize clamps height to landscape maxRows');
+
+    const resizePort = computeResizePreview(pm, {id: 'clock', edge: 'se'}, 10 * pm.cellW, 2 * pm.cellH);
+    assertEquals(resizePort.get('clock'), {x: 0, y: 0, w: 4, h: 5}, 'portrait corner resize clamps width and snaps height');
+    assertEquals(resizePort.get('sys'), {x: 0, y: 5, w: 4, h: 5}, 'portrait taller widget pushes neighbor down');
+
+    const manyDisabled = {
+        orientation: 'landscape',
+        widgets: [
+            ...widgets,
+            ...Array.from({length: 8}, (_, i) => ({
+                id: `extra_${i}`, name: `Extra Widget ${i}`, enabled: false,
+                minSize: {w: 2, h: 2}, landscape: {x: 0, y: 0, w: 4, h: 4}, portrait: {x: 0, y: 0, w: 4, h: 2},
+            })),
+        ],
+    };
+    assert(preferredPreviewHeight(600, manyDisabled) > preferredPreviewHeight(600, landModel), 'preferredPreviewHeight grows when tray chips wrap');
 });

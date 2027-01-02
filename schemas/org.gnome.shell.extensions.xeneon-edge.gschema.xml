@@ -52,5 +52,14 @@
       <summary>Dashboard widgets configuration (JSON object)</summary>
       <description>JSON object storing enabled state, landscape and portrait grid coordinates, and widget-specific settings keyed by widget id.</description>
     </key>
+    <key name="prefs-orientation" type="s">
+      <choices>
+        <choice value="landscape"/>
+        <choice value="portrait"/>
+      </choices>
+      <default>'landscape'</default>
+      <summary>Preferences editing orientation</summary>
+      <description>Last orientation selected when editing the dashboard layout in Preferences.</description>
+    </key>
   </schema>
 </schemalist>
