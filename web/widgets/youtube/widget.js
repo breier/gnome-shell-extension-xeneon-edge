@@ -2,10 +2,6 @@
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const OPENING_FLASH_MS = 900;
 const FEED_LABELS = {subscriptions: 'Subscriptions', home: 'Home', watch_later: 'Watch Later'};
-const SVG_YT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">' +
-    '<path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 ' +
-    '31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 ' +
-    '2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"/></svg>';
 const SVG_REFRESH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" ' +
     'stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
@@ -83,10 +79,10 @@ function buildCard(item, isOpening) {
     return card;
 }
 
-export function mount(el, {bus, signal}) {
+export function mount(el, {bus, signal, iconSvg}) {
     el.innerHTML = `<div class="yt-root">
       <header class="yt-head">
-        <div class="yt-brand">${SVG_YT}</div>
+        <div class="yt-brand">${iconSvg?.(18) || ''}</div>
         <div class="yt-tabs">
           <button class="yt-pill active" data-a="feed" data-f="subscriptions">Subscriptions</button>
           <button class="yt-pill" data-a="feed" data-f="home">Home</button>
