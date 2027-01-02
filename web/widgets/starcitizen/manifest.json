@@ -31,19 +31,26 @@
       "default": ""
     },
     {
-      "key": "demoMode",
-      "label": "Demo Mode",
-      "description": "Preview MFD gauges and buttons with simulated telemetry data",
-      "type": "boolean",
-      "default": false
-    },
-    {
       "key": "blockedActions",
       "label": "Blocked Actions",
       "description": "Comma-separated action IDs, labels, or globs (*, ?) to hide (e.g. WEAPON PIP *, HEADTRACK *, v_lights)",
       "type": "string",
       "maxLength": 256,
       "default": "WEAPON PIP *, HEADTRACK *"
+    },
+    {
+      "key": "minimizeWhenUnavailable",
+      "label": "Minimize When Unavailable",
+      "description": "Collapse into a small floating circle while unavailable so other widgets fill the space",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "demoMode",
+      "label": "Demo Mode",
+      "description": "Preview MFD gauges and buttons with simulated telemetry data",
+      "type": "boolean",
+      "default": false
     }
   ]
 }

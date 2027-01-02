@@ -31,7 +31,7 @@
 }
 [data-widget="media"] .title { font-size: 1.25rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-widget="media"] .artist { color: var(--dim); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-[data-widget="media"] .player { font-size: .6rem; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+[data-widget="media"] .player { display: flex; align-items: center; gap: .32rem; font-size: .6rem; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
 [data-widget="media"] .prog { height: .3rem; border-radius: .2rem; background: var(--panel-2); margin: .5rem 0 .2rem; overflow: hidden; }
 [data-widget="media"] .prog > i { display: block; height: 100%; background: var(--accent); width: 0; }
 [data-widget="media"] .times { display: flex; justify-content: space-between; font-size: .6rem; color: var(--dim); font-variant-numeric: tabular-nums; }

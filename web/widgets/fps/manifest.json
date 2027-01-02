@@ -9,5 +9,14 @@
   "defaultLayout": {
     "landscape": {"x": 0, "y": 4, "w": 6, "h": 4},
     "portrait": {"x": 0, "y": 2, "w": 4, "h": 2}
-  }
+  },
+  "settings": [
+    {
+      "key": "minimizeWhenUnavailable",
+      "label": "Minimize When Unavailable",
+      "description": "Collapse into a small floating circle while unavailable so other widgets fill the space",
+      "type": "boolean",
+      "default": false
+    }
+  ]
 }

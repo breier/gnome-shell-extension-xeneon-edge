@@ -23,13 +23,6 @@
       "default": 9222
     },
     {
-      "key": "demoMode",
-      "label": "Demo Mode",
-      "description": "Preview voice activity, live stream, and notifications with simulated data",
-      "type": "boolean",
-      "default": true
-    },
-    {
       "key": "maxNotifications",
       "label": "Max Notifications",
       "description": "Maximum chat notifications kept in the drawer",
@@ -38,6 +31,20 @@
       "max": 50,
       "step": 5,
       "default": 20
+    },
+    {
+      "key": "minimizeWhenUnavailable",
+      "label": "Minimize When Unavailable",
+      "description": "Collapse into a small floating circle while unavailable so other widgets fill the space",
+      "type": "boolean",
+      "default": false
+    },
+    {
+      "key": "demoMode",
+      "label": "Demo Mode",
+      "description": "Preview voice activity, live stream, and notifications with simulated data",
+      "type": "boolean",
+      "default": true
     }
   ]
 }

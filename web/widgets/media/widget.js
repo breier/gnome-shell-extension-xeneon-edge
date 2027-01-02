@@ -7,11 +7,11 @@ function formatTime(microseconds) {
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
-export function mount(el, {bus, signal}) {
+export function mount(el, {bus, signal, setAvailable, iconSvg}) {
     el.innerHTML = `<div class="media-wrap">
     <div class="art">♪</div>
     <div class="info">
-      <div class="player"></div>
+      <div class="player">${iconSvg?.(13) || ''}<span class="player-name">Media</span></div>
       <div class="title">Nothing playing</div>
       <div class="artist"></div>
       <div class="prog"><i></i></div>
@@ -25,7 +25,7 @@ export function mount(el, {bus, signal}) {
     </div>`;
 
     const artEl = el.querySelector('.art');
-    const playerEl = el.querySelector('.player');
+    const playerEl = el.querySelector('.player-name');
     const titleEl = el.querySelector('.title');
     const artistEl = el.querySelector('.artist');
     const mainIconEl = el.querySelector('.main-icon');
@@ -40,7 +40,7 @@ export function mount(el, {bus, signal}) {
 
     const render = () => {
         const playing = media?.status === 'Playing';
-        playerEl.textContent = media ? media.player : '';
+        playerEl.textContent = media ? media.player : 'Media';
         titleEl.textContent = media ? media.title || 'Unknown title' : 'Nothing playing';
         artistEl.textContent = media ? media.artist : '';
         mainIconEl.setAttribute('d', playing ? PAUSE_PATH : PLAY_PATH);
@@ -53,6 +53,7 @@ export function mount(el, {bus, signal}) {
         }
         for (const btn of buttons)
             btn.disabled = !media;
+        setAvailable?.(Boolean(media));
     };
 
     const updateProgress = () => {

@@ -9,6 +9,7 @@
 }
 [data-widget="starcitizen"] .sc-head, [data-widget="starcitizen"] .sc-body { position: relative; z-index: 1; }
 [data-widget="starcitizen"] .sc-head { display: flex; align-items: center; justify-content: space-between; gap: .45rem; min-width: 0; }
+[data-widget="starcitizen"] .sc-brand { display: inline-flex; align-items: center; color: var(--accent-2); flex: none; }
 [data-widget="starcitizen"] .sc-ctx { font-size: .62rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-2); white-space: nowrap; }
 [data-widget="starcitizen"] .sc-ship { font-size: .72rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 [data-widget="starcitizen"] .sc-badges { display: flex; align-items: center; gap: .28rem; flex: none; }

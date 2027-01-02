@@ -64,10 +64,10 @@ function drawFpsGraph(canvas, data, ceiling, active) {
     ctx.fill();
 }
 
-export function mount(el, {bus}) {
+export function mount(el, {bus, setAvailable, iconSvg}) {
     el.innerHTML = `
     <div class="fps-head">
-      <h2>Game FPS</h2>
+      <h2>${iconSvg?.(14) || ''}<span>Game FPS</span></h2>
       <span class="fps-game">Idle</span>
     </div>
     <div class="fps-readout">
@@ -93,6 +93,7 @@ export function mount(el, {bus}) {
     const redraw = () => drawFpsGraph(canvas, history, lastCeiling, lastActive);
     const observer = new ResizeObserver(redraw);
     observer.observe(chartEl);
+    setAvailable?.(false);
 
     bus.on('stats', msg => {
         const fpsInfo = msg?.fps;
@@ -100,6 +101,7 @@ export function mount(el, {bus}) {
             return;
 
         lastActive = Boolean(fpsInfo.active);
+        setAvailable?.(lastActive);
         history.push(lastActive ? fpsInfo.fps : 0);
         if (history.length > HISTORY_LEN)
             history.shift();

@@ -52,7 +52,7 @@ export async function mount(el, ctx) {
 
     el.innerHTML = `
       <div class="sc-head">
-        <span class="sc-ctx"></span>
+        <span class="sc-brand">${ctx.iconSvg?.(15) || ''}</span><span class="sc-ctx"></span>
         <span class="sc-ship"></span>
         <div class="sc-badges">
           <span class="sc-pill bad sc-cs" hidden></span>
@@ -92,6 +92,7 @@ export async function mount(el, ctx) {
         const pillCls = status === 'connected' ? 'ok' : status === 'demo' || status === 'connecting' ? 'warn' : status === 'auth_error' ? 'bad' : '';
         const cs = frame?.actor?.state?.crimeStat || 0;
         const ready = Boolean(frame && (demo || status === 'connected'));
+        ctx.setAvailable?.(ready);
 
         ctxEl.textContent = deriveContext(frame);
         shipEl.textContent = frame?.vehicle?.name || frame?.actor?.state?.location || '';

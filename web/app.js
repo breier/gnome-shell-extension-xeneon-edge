@@ -90,7 +90,7 @@ const gridEl = document.getElementById('grid');
 const scroller = createGridScroller(gridEl);
 initTouch(bus, scroller);
 
-const host = new WidgetHost(gridEl, bus, initialConfig);
+const host = new WidgetHost(gridEl, bus, initialConfig, () => scroller.refresh());
 host.reconcile(initialConfig);
 scroller.refresh();
 
