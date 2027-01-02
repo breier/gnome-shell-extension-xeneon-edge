@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 const ALLOWED_ACTIONS = new Set([
     'toggle_self_mute', 'toggle_self_deaf', 'toggle_user_mute',
-    'watch_stream', 'stop_stream',
+    'watch_stream', 'hide_stream', 'stop_stream', 'disconnect_voice',
     'read_notification', 'dismiss_notification', 'dismiss_all_notifications',
 ]);
 const clampMaxNotifs = n => Math.max(5, Math.min(50, Math.round(Number(n) || 20)));
@@ -76,6 +76,7 @@ export function normalizeState(raw, maxNotifications = 20) {
         members,
         streams,
         activeStreamKey: clip(raw?.activeStreamKey, 128) || null,
+        watchedStreamKey: clip(raw?.watchedStreamKey, 128) || null,
         notifications,
     };
 }

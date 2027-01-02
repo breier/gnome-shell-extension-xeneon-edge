@@ -9,6 +9,10 @@ export const SVG_DEAF = ico('<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 1
 export const SVG_DEAF_OFF = ico('<path d="m2 2 20 20M3 18v-6a9 9 0 0 1 15-6.7M21 12v6M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z"/>');
 export const SVG_BELL = ico('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>');
 export const SVG_TV = ico('<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/>');
+export const SVG_TV_OFF = ico('<path d="m2 2 20 20M7 4h13a2 2 0 0 1 2 2v10M2 6v10a2 2 0 0 0 2 2h14M8 21h8M12 18v3"/>');
+export const SVG_PHONE_OFF = ico('<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92v3' +
+    'a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3' +
+    'a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91M22 2 2 22"/>');
 const SVG_VOL = ico('<path d="M11 5 6 9H2v6h4l5 4V5ZM15.54 8.46a5 5 0 0 1 0 7.07"/>', 16);
 const SVG_VOL_OFF = ico('<path d="M11 5 6 9H2v6h4l5 4V5ZM22 9l-6 6M16 9l6 6"/>', 16);
 

@@ -7,14 +7,15 @@ export async function mount(el, ctx) {
         import(`./demo.js${rev}`),
     ]);
     if (ctx.signal?.aborted) return;
-    const {SVG_BELL, SVG_DEAF, SVG_DEAF_OFF, SVG_MIC, SVG_MIC_OFF, SVG_TV, renderMembers, renderNotifs, renderStreams} = views;
+    const {SVG_BELL, SVG_DEAF, SVG_DEAF_OFF, SVG_MIC, SVG_MIC_OFF, SVG_PHONE_OFF, SVG_TV, SVG_TV_OFF, renderMembers, renderNotifs, renderStreams} = views;
     el.innerHTML = `<div class="dc-root">
       <header class="dc-head">
         <div class="dc-title-wrap">
-          <span class="dc-dot"></span>
+          <span class="dc-brand">${ctx.iconSvg?.(18) || ''}<span class="dc-dot"></span></span>
           <div class="dc-title-text"><div class="dc-channel">Discord</div><div class="dc-guild"></div></div>
         </div>
         <div class="dc-head-actions">
+          <button class="dc-icon-btn dc-stop-top" data-a="stop-stream" aria-label="Stop watching stream" hidden>${SVG_TV_OFF}</button>
           <button class="dc-icon-btn dc-live-top" data-a="open-stream" aria-label="Watch stream" hidden>${SVG_TV}</button>
           <button class="dc-icon-btn dc-bell" data-a="open-notifs" aria-label="Notifications">${SVG_BELL}<span class="dc-count" hidden>0</span></button>
         </div>
@@ -32,10 +33,14 @@ export async function mount(el, ctx) {
         <button class="dc-ctl" data-a="self-mute">${SVG_MIC}<span>Mute</span></button>
         <button class="dc-ctl" data-a="self-deaf">${SVG_DEAF}<span>Deafen</span></button>
         <button class="dc-ctl dc-ctl-stream" data-a="open-stream" hidden>${SVG_TV}<span>Watch</span></button>
+        <button class="dc-ctl dc-ctl-leave" data-a="disconnect-voice" aria-label="Disconnect from voice" hidden>${SVG_PHONE_OFF}</button>
       </footer>
       <section class="dc-overlay dc-stream-view" hidden>
         <div class="dc-ov-head">
-          <button class="dc-pill" data-a="close-stream">Back</button>
+          <div class="dc-ov-actions">
+            <button class="dc-pill" data-a="hide-stream">Back</button>
+            <button class="dc-pill danger" data-a="stop-stream">Stop</button>
+          </div>
           <div class="dc-stream-tabs"></div>
           <button class="dc-icon-btn dc-ov-mute" data-a="self-mute" aria-label="Toggle mute">${SVG_MIC}</button>
         </div>
@@ -58,6 +63,7 @@ export async function mount(el, ctx) {
     const channelEl = q('.dc-channel');
     const guildEl = q('.dc-guild');
     const liveTopBtn = q('.dc-live-top');
+    const stopTopBtn = q('.dc-stop-top');
     const statusEl = q('.dc-status');
     const membersEl = q('.dc-members');
     const footEl = q('.dc-foot');
@@ -69,6 +75,7 @@ export async function mount(el, ctx) {
     const muteBtn = q('.dc-foot [data-a="self-mute"]');
     const deafBtn = q('.dc-foot [data-a="self-deaf"]');
     const streamBtn = q('.dc-ctl-stream');
+    const leaveBtn = q('.dc-ctl-leave');
     const streamView = q('.dc-stream-view');
     const streamTabsEl = q('.dc-stream-tabs');
     const ovMuteBtn = q('.dc-ov-mute');
@@ -106,7 +113,9 @@ export async function mount(el, ctx) {
             : (state.connected ? (state.channel?.guild || 'Connected') : 'Offline');
         const hasStreams = state.streams.length > 0;
         liveTopBtn.hidden = !hasStreams;
+        stopTopBtn.hidden = !(state.watchedStreamKey || state.activeStreamKey);
         streamBtn.hidden = !hasStreams;
+        leaveBtn.hidden = !state.channel;
         muteBtn.disabled = !state.connected;
         deafBtn.disabled = !state.connected;
         muteBtn.classList.toggle('active', state.self.muted);
@@ -116,6 +125,7 @@ export async function mount(el, ctx) {
         deafBtn.innerHTML = `${state.self.deafened ? SVG_DEAF_OFF : SVG_DEAF}<span>${state.self.deafened ? 'Undeafen' : 'Deafen'}</span>`;
         ovMuteBtn.innerHTML = state.self.muted ? SVG_MIC_OFF : SVG_MIC;
         const offline = !state.connected;
+        ctx.setAvailable?.(!offline);
         footEl.hidden = offline;
         standbyEl.hidden = !offline;
         if (offline) {
@@ -158,7 +168,9 @@ export async function mount(el, ctx) {
         else if (a === 'open-stream' && state.streams.length) {
             showNotifs = false;
             client.send({t: 'watch_stream', streamKey: state.activeStreamKey || state.streams[0].key});
-        } else if (a === 'close-stream') client.send({t: 'stop_stream'});
+        } else if (a === 'hide-stream') client.send({t: 'hide_stream'});
+        else if (a === 'stop-stream') client.send({t: 'stop_stream'});
+        else if (a === 'disconnect-voice') client.send({t: 'disconnect_voice'});
         else if (a === 'open-notifs') { showNotifs = !showNotifs; renderNotifs(notifEls, state, showNotifs, expandedId); }
         else if (a === 'close-notifs') { showNotifs = false; renderNotifs(notifEls, state, showNotifs, expandedId); }
         else if (a === 'notif-read' && id) { expandedId = expandedId === id ? null : id; client.send({t: 'read_notification', id}); }

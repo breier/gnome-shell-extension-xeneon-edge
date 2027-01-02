@@ -53,6 +53,7 @@ test('discord: normalizeState clamps notifications and filters invalid entries',
         streams: [{key: 's1', ownerId: 'u1', ownerName: 'Alex'}, {ownerName: 'bad'}],
         notifications: rawNotifs,
         activeStreamKey: 's'.repeat(200),
+        watchedStreamKey: 'w'.repeat(200),
     }, 5);
     assertEquals(st.connected, true, 'connected preserved');
     assertEquals(st.channel, {id: 'c1', name: 'General', guild: 'G1'}, 'channel normalized');
@@ -61,6 +62,7 @@ test('discord: normalizeState clamps notifications and filters invalid entries',
     assertEquals(st.streams.length, 1, 'invalid stream dropped');
     assertEquals(st.notifications.length, 5, 'notifications clamped to maxNotifications');
     assertEquals(st.activeStreamKey.length, 128, 'activeStreamKey clipped to 128 chars');
+    assertEquals(st.watchedStreamKey.length, 128, 'watchedStreamKey clipped to 128 chars');
 });
 
 test('discord: applyDemoAction toggles mutes, stream viewer, and notifications', () => {
@@ -81,12 +83,26 @@ test('discord: applyDemoAction toggles mutes, stream viewer, and notifications',
 
     st = applyDemoAction(st, {t: 'watch_stream', streamKey: 'demo:maya'});
     assertEquals(st.activeStreamKey, 'demo:maya', 'watching valid stream');
+    assertEquals(st.watchedStreamKey, 'demo:maya', 'watchedStreamKey tracks watching stream');
+    st = applyDemoAction(st, {t: 'hide_stream'});
+    assertEquals(st.activeStreamKey, null, 'hide_stream closes overlay only');
+    assertEquals(st.watchedStreamKey, 'demo:maya', 'hide_stream keeps watchedStreamKey active');
     st = applyDemoAction(st, {t: 'watch_stream', streamKey: 'demo:missing'});
     assertEquals(st.activeStreamKey, null, 'unknown stream ignored');
+    assertEquals(st.watchedStreamKey, null, 'unknown stream clears watchedStreamKey');
 
     st = applyDemoAction(st, {t: 'watch_stream', streamKey: 'demo:maya'});
     st = applyDemoAction(st, {t: 'stop_stream'});
     assertEquals(st.activeStreamKey, null, 'stream stopped');
+    assertEquals(st.watchedStreamKey, null, 'stop_stream clears watchedStreamKey');
+
+    st = applyDemoAction(st, {t: 'watch_stream', streamKey: 'demo:maya'});
+    st = applyDemoAction(st, {t: 'disconnect_voice'});
+    assertEquals(st.channel, null, 'disconnect_voice clears channel');
+    assertEquals(st.members.length, 0, 'disconnect_voice clears members');
+    assertEquals(st.streams.length, 0, 'disconnect_voice clears streams');
+    assertEquals(st.activeStreamKey, null, 'disconnect_voice clears activeStreamKey');
+    assertEquals(st.watchedStreamKey, null, 'disconnect_voice clears watchedStreamKey');
 
     st = applyDemoAction(st, {t: 'read_notification', id: 'n1'});
     assertEquals(st.notifications.find(n => n.id === 'n1').read, true, 'notification marked read');
@@ -145,6 +161,9 @@ test('discord: validateDiscordAction checks action allow-list and id format', ()
     assertEquals(validateDiscordAction({t: 'discord_action', action: 'toggle_user_mute', userId: '12345'}), {t: 'toggle_user_mute', userId: '12345'}, 'user mute accepted');
     assertEquals(validateDiscordAction({t: 'discord_action', action: 'toggle_user_mute', userId: 'bad;alert(1)'}), null, 'unsafe userId rejected');
     assertEquals(validateDiscordAction({t: 'discord_action', action: 'watch_stream', streamKey: 'guild:1:2:3'}), {t: 'watch_stream', streamKey: 'guild:1:2:3'}, 'stream key accepted');
+    assertEquals(validateDiscordAction({t: 'discord_action', action: 'hide_stream'}), {t: 'hide_stream'}, 'hide_stream accepted');
+    assertEquals(validateDiscordAction({t: 'discord_action', action: 'stop_stream'}), {t: 'stop_stream'}, 'stop_stream accepted');
+    assertEquals(validateDiscordAction({t: 'discord_action', action: 'disconnect_voice'}), {t: 'disconnect_voice'}, 'disconnect_voice accepted');
     assertEquals(validateDiscordAction({t: 'discord_action', action: 'dismiss_notification', id: 'n1'}), {t: 'dismiss_notification', id: 'n1'}, 'notification id accepted');
     assertEquals(validateDiscordAction({t: 'discord_action', action: 'eval_js'}), null, 'unknown action rejected');
 });
@@ -270,6 +289,12 @@ test('discord: bridge script resolves mangled webpack exports, relays voice/noti
             toggleSelfDeaf: () => calls.push('selfDeaf'),
             toggleLocalMute: uid => calls.push(`localMute:${uid}`),
         }}},
+        10: {exports: {c: {
+            closeStream: (key, fb) => calls.push(`closeStream:${key}:${fb}`),
+        }}},
+        11: {exports: {v: {
+            selectVoiceChannel: id => calls.push(`selectVC:${id}`),
+        }}},
     };
     const mockWindow = {
         webpackChunkdiscord_app: {
@@ -301,8 +326,15 @@ test('discord: bridge script resolves mangled webpack exports, relays voice/noti
     assertEquals(pushed.find(p => p.type === 'notification')?.item?.author, 'Maya', 'notification pushed');
 
     mockWindow.__xeDiscordBridge.handleAction({t: 'watch_stream', streamKey: 'guild:g1:vc1:u2'});
+    mockWindow.__xeDiscordBridge.handleAction({t: 'hide_stream'});
+    assert(!calls.some(c => c.startsWith('closeStream:')), 'hide_stream does not close stream in Discord');
+    mockWindow.__xeDiscordBridge.handleAction({t: 'watch_stream', streamKey: 'guild:g1:vc1:u2'});
     mockWindow.__xeDiscordBridge.handleAction({t: 'stop_stream'});
+    assert(calls.includes('closeStream:guild:g1:vc1:u2:false'), 'stop_stream calls closeStream with false feedback flag');
+    mockWindow.__xeDiscordBridge.handleAction({t: 'disconnect_voice'});
+    assert(calls.includes('selectVC:null'), 'disconnect_voice calls selectVoiceChannel(null)');
     mockWindow.__xeDiscordBridge.destroy();
+    assertEquals(subs.get('STREAM_CLOSE').size, 0, 'STREAM_CLOSE unsubscribed on destroy');
     assertEquals(subs.get('RPC_NOTIFICATION_CREATE').size, 0, 'listeners unsubscribed on destroy');
     assertEquals(subs.get('NOTIFICATION_CREATE').size, 0, 'NOTIFICATION_CREATE unsubscribed on destroy');
     assertEquals(subs.get('MESSAGE_CREATE').size, 0, 'MESSAGE_CREATE unsubscribed on destroy');

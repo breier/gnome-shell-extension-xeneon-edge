@@ -4,7 +4,7 @@ export const DEMO_H = 360;
 
 export const ALLOWED_ACTIONS = new Set([
     'toggle_self_mute', 'toggle_self_deaf', 'toggle_user_mute',
-    'watch_stream', 'stop_stream',
+    'watch_stream', 'hide_stream', 'stop_stream', 'disconnect_voice',
     'read_notification', 'dismiss_notification', 'dismiss_all_notifications',
 ]);
 
@@ -29,6 +29,7 @@ export function createDemoState(maxNotifications = 20, now = Date.now()) {
         ],
         streams: [{key: 'demo:maya', ownerId: 'demo-maya', ownerName: 'Maya'}],
         activeStreamKey: null,
+        watchedStreamKey: null,
         notifications: [
             {
                 id: 'n1', author: 'Maya', channel: 'DM', kind: 'dm', read: false, avatar: null, ts: now - 45000,
@@ -49,8 +50,11 @@ export function createDemoState(maxNotifications = 20, now = Date.now()) {
 export function applyDemoAction(state, cmd) {
     if (!cmd || !ALLOWED_ACTIONS.has(cmd.t)) return state;
     const self = {...state.self};
+    let channel = state.channel;
     let members = state.members;
+    let streams = state.streams;
     let activeStreamKey = state.activeStreamKey;
+    let watchedStreamKey = state.watchedStreamKey ?? null;
     let notifications = state.notifications;
     if (cmd.t === 'toggle_self_mute') {
         self.muted = !self.muted;
@@ -62,9 +66,16 @@ export function applyDemoAction(state, cmd) {
     } else if (cmd.t === 'toggle_user_mute' && typeof cmd.userId === 'string') {
         members = members.map(m => (m.id === cmd.userId && !m.isSelf ? {...m, localMuted: !m.localMuted, speaking: !m.localMuted ? false : m.speaking} : m));
     } else if (cmd.t === 'watch_stream' && typeof cmd.streamKey === 'string') {
-        activeStreamKey = state.streams.some(s => s.key === cmd.streamKey) ? cmd.streamKey : null;
+        const valid = state.streams.some(s => s.key === cmd.streamKey) ? cmd.streamKey : null;
+        activeStreamKey = valid;
+        watchedStreamKey = valid;
+    } else if (cmd.t === 'hide_stream') {
+        activeStreamKey = null;
     } else if (cmd.t === 'stop_stream') {
         activeStreamKey = null;
+        watchedStreamKey = null;
+    } else if (cmd.t === 'disconnect_voice') {
+        channel = null; members = []; streams = []; activeStreamKey = null; watchedStreamKey = null;
     } else if (cmd.t === 'read_notification' && typeof cmd.id === 'string') {
         notifications = notifications.map(n => (n.id === cmd.id ? {...n, read: true} : n));
     } else if (cmd.t === 'dismiss_notification' && typeof cmd.id === 'string') {
@@ -72,7 +83,7 @@ export function applyDemoAction(state, cmd) {
     } else if (cmd.t === 'dismiss_all_notifications') {
         notifications = [];
     }
-    return {...state, self, members, activeStreamKey, notifications};
+    return {...state, self, channel, members, streams, activeStreamKey, watchedStreamKey, notifications};
 }
 
 export function drawDemoFrame(canvas, tick, ownerName) {
