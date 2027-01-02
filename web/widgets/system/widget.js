@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 const HISTORY_LEN = 60;
+const BAR_WARN_PCT = 65;
+const BAR_CRIT_PCT = 85;
 export const NET_CEILING_MBPS = 100;
+
+export function barLevel(pct) {
+    const val = Number(pct) || 0;
+    if (val >= BAR_CRIT_PCT) return 'bad';
+    if (val >= BAR_WARN_PCT) return 'warn';
+    return '';
+}
 
 export function bytesPerSecToMbps(bytesPerSec) {
     return Math.max(0, ((Number(bytesPerSec) || 0) * 8) / 1e6);
@@ -68,7 +77,7 @@ function drawNetGraph(canvas, downMbps, upMbps, ceiling) {
 export function mount(el, ctx) {
     let netCeiling = Number(ctx.settings?.netCeilingMbps) || NET_CEILING_MBPS;
     el.innerHTML = `
-    <h2>System</h2>
+    <h2>${ctx.iconSvg?.(14) || ''}<span>System</span></h2>
     <div class="stat-group" data-grp="cpu">
       <div class="stat" data-k="cpu"><span class="lbl">CPU</span><div class="spark"><canvas></canvas></div><span class="val"><b class="num"></b></span></div>
       <div class="stat" data-k="cpu-temp"><span class="lbl">TEMP</span><div class="spark"><canvas></canvas></div><span class="val"><b class="num"></b></span></div>
@@ -118,6 +127,10 @@ export function mount(el, ctx) {
         hist[key].push(val ?? 0);
         if (hist[key].length > HISTORY_LEN) hist[key].shift();
     };
+    const setBar = (barEl, pct) => {
+        barEl.style.width = `${Math.max(0, Math.min(100, Number(pct) || 0))}%`;
+        barEl.className = barLevel(pct);
+    };
 
     updateCeilLabel();
     const observer = new ResizeObserver(redrawGraphs);
@@ -156,17 +169,17 @@ export function mount(el, ctx) {
         }
         gpuGroup.hidden = rows.gpu.row.hidden && rows.gpuTemp.row.hidden;
 
-        rows.mem.bar.style.width = `${stats.mem.pct}%`;
+        setBar(rows.mem.bar, stats.mem.pct);
         rows.mem.num.textContent = formatGiB(stats.mem.used);
         rows.mem.sub.textContent = `/ ${formatGiB(stats.mem.total)} GB`;
 
         const swapData = stats.swap || {total: 0, used: 0, pct: 0};
-        rows.swap.bar.style.width = `${swapData.pct}%`;
+        setBar(rows.swap.bar, swapData.pct);
         rows.swap.num.textContent = formatGiB(swapData.used);
         rows.swap.sub.textContent = `/ ${formatGiB(swapData.total)} GB`;
 
         if (stats.disk) {
-            rows.disk.bar.style.width = `${stats.disk.pct}%`;
+            setBar(rows.disk.bar, stats.disk.pct);
             rows.disk.num.textContent = `${Math.round(stats.disk.pct)}%`;
             rows.disk.sub.textContent = `${formatCapacity(stats.disk.total - stats.disk.used)} free`;
         }

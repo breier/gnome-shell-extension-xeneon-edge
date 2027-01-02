@@ -13,7 +13,7 @@ import {parseWidgetsStateJson, resolveWidgetConfigs} from '../../lib/widgets/wid
 import {validateManifest} from '../../lib/widgets/widgetManifest.js';
 import {compassDir, formatWind} from '../../web/widgets/clock/widget.js';
 import {pickCeiling} from '../../web/widgets/fps/widget.js';
-import {NET_CEILING_MBPS, bytesPerSecToMbps, formatMbps} from '../../web/widgets/system/widget.js';
+import {NET_CEILING_MBPS, barLevel, bytesPerSecToMbps, formatMbps} from '../../web/widgets/system/widget.js';
 import {assert, assertEquals, test} from '../harness.js';
 
 const fakeWin = (props = {}) => ({
@@ -188,6 +188,12 @@ test('web: formats wind, 0-100 Mbps default network rates, and FPS graph ceiling
     assertEquals(formatMbps(245.4), '245 Mbps', '100+ Mbps');
     assertEquals(formatMbps(18.25), '18.3 Mbps', '10-100 Mbps');
     assertEquals(formatMbps(0.42), '0.42 Mbps', '<10 Mbps');
+    assertEquals(barLevel(0), '', '0% bar normal');
+    assertEquals(barLevel(64.9), '', '64.9% bar normal');
+    assertEquals(barLevel(65), 'warn', '65% bar yellow');
+    assertEquals(barLevel(84.9), 'warn', '84.9% bar yellow');
+    assertEquals(barLevel(85), 'bad', '85% bar red');
+    assertEquals(barLevel(100), 'bad', '100% bar red');
     assertEquals(pickCeiling([30, 59]), 60, 'low ceiling');
     assertEquals(pickCeiling([30, 143]), 144, 'mid ceiling');
     assertEquals(pickCeiling([500]), 540, 'beyond table');

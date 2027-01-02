@@ -27,11 +27,19 @@
 [data-widget="system"] .stat {
   flex: 1;
   display: grid;
-  grid-template-columns: 3.3rem 1fr 7.4rem;
+  grid-template-columns: 2.2rem 1fr auto;
   align-items: center;
-  column-gap: .6rem;
+  column-gap: .25rem;
   min-height: 0;
 }
+[data-widget="system"] .stat-group[data-grp="cpu"] .stat,
+[data-widget="system"] .stat-group[data-grp="gpu"] .stat {
+  grid-template-columns: 2.2rem 1fr 2.65rem;
+}
+[data-widget="system"] .stat-group[data-grp="net"] .stat {
+  grid-template-columns: 2.2rem 1fr 4.45rem;
+}
+[data-widget="system"] .stat-group[data-grp="mem"] .stat .val { min-width: 5.2rem; }
 [data-widget="system"] .stat .lbl {
   color: var(--dim);
   font-size: .66rem;
@@ -39,8 +47,8 @@
   letter-spacing: .06em;
   white-space: nowrap;
 }
-[data-widget="system"] .stat .val { font-size: .92rem; font-variant-numeric: tabular-nums; text-align: right; }
-[data-widget="system"] .stat .val small { color: var(--dim); font-size: .64rem; margin-left: .3rem; }
+[data-widget="system"] .stat .val { font-size: .92rem; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+[data-widget="system"] .stat .val small { color: var(--dim); font-size: .64rem; margin-left: .22rem; }
 [data-widget="system"] .stat .spark { position: relative; height: 1.35rem; min-width: 0; }
 [data-widget="system"] .stat canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 [data-widget="system"] .stat[data-k="net"] { grid-template-rows: minmax(0, 1fr); }
@@ -50,9 +58,15 @@
 [data-widget="system"] .stat .net-down { color: var(--accent-2); }
 [data-widget="system"] .stat .net-up { color: var(--accent); }
 [data-widget="system"] .stat .bar { min-width: 0; height: .48rem; border-radius: .24rem; background: var(--panel-2); overflow: hidden; }
-[data-widget="system"] .stat .bar > i { display: block; height: 100%; width: 0; background: var(--accent-2); transition: width .5s; }
+[data-widget="system"] .stat .bar > i { display: block; height: 100%; width: 0; background: var(--accent-2); transition: width .5s, background-color .3s; }
+[data-widget="system"] .stat .bar > i.warn { background: var(--accent); }
+[data-widget="system"] .stat .bar > i.bad { background: var(--bad); }
 
 @container widget (max-width: 15rem) {
-  [data-widget="system"] .stat { grid-template-columns: 2.9rem 1fr 5.4rem; column-gap: .4rem; }
+  [data-widget="system"] .stat { grid-template-columns: 1.95rem 1fr auto; column-gap: .2rem; }
+  [data-widget="system"] .stat-group[data-grp="cpu"] .stat,
+  [data-widget="system"] .stat-group[data-grp="gpu"] .stat { grid-template-columns: 1.95rem 1fr 2.3rem; }
+  [data-widget="system"] .stat-group[data-grp="net"] .stat { grid-template-columns: 1.95rem 1fr 3.9rem; }
+  [data-widget="system"] .stat-group[data-grp="mem"] .stat .val { min-width: 4.5rem; }
   [data-widget="system"] .stat .val { font-size: .8rem; }
 }
